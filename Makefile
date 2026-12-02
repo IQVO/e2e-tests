@@ -29,7 +29,7 @@ help:
 	@echo "  scripts-sanity  bash -n every scripts/*.sh (shell syntax check)"
 	@echo "  compose-config  docker compose -f docker-compose.yml config"
 	@echo ""
-	@echo "  check           FAST bundle: fmt-check vet test-compile scripts-sanity compose-config"
+	@echo "  check           FAST bundle: fmt-check vet test-compile scripts-sanity compose-config required-env-test"
 	@echo "  check-all       alias for check — this repo has no local unit-test layer beyond compile-check"
 	@echo ""
 	@echo "  Full black-box suite against a live fleet (see README.md):"
@@ -40,6 +40,11 @@ help:
 	@echo "  seed-products   scripts/08-seed-products.sh — register >= 10,000 real products (real dimensions, weight, handling classes) in product-master, verified"
 	@echo "  seed-inventory  scripts/09-seed-inventory.sh — stock the pilot sites with >= 100,000 units of the registered products (bins + stow), verified"
 	@echo "  seed-tests      go test the seeders (seed-products, seed-inventory, seed-storefront) against their contract fakes + the warehouse-day site guard, offline"
+	@echo ""
+	@echo "  Harness-env sensor (scripts/check-required-env.py):"
+	@echo "  required-env-test  unit-test the sensor offline (no sibling checkout needed)"
+	@echo "  required-env       fail when a binary the harness starts requires a variable env.sh never sets;"
+	@echo "                    reads the siblings at REQUIRED_ENV_REF (default origin/develop -- fetch them first)"
 	@echo ""
 	@echo "  Storefront (kind cluster via Kong; see docs/storefront-provisioning.md):"
 	@echo "  provision-storefront          WRITES: network seed + dictionary check + cmd/seed-storefront, verified; a rerun writes nothing"
@@ -78,7 +83,9 @@ compose-config:
 	docker compose -f docker-compose.yml config
 
 # The fast self-correction loop: run this after every change, before committing.
-check: fmt-check vet test-compile scripts-sanity compose-config
+# required-env-test is offline (synthetic sources); the audit against the real
+# siblings is `make required-env` and CI's seed-products-tests job.
+check: fmt-check vet test-compile scripts-sanity compose-config required-env-test
 
 # No separate deeper local gate here (no DB/broker-backed unit tests, and
 # the full godog suite needs the whole fleet up — see 'make run').
@@ -125,6 +132,23 @@ retail-day:
 # and order body (httptest fakes), as in CI's seed-products-tests job.
 seed-tests:
 	$(GO) test ./cmd/seed-products/... ./cmd/seed-inventory/... ./cmd/seed-storefront/... ./cmd/warehouse-day/... ./cmd/retail-day/... ./internal/...
+
+# --- harness-env sensor (scripts/check-required-env.py) --------------------
+# Every binary scripts/services.sh and scripts/03-up-services.sh start must declare
+# no required environment variable that env.sh never sets (the 2026-11-30 weekly
+# run died at boot on HELD_STOCK_EXCEPTIONS_CONSUMER_GROUP and
+# PROCESS_FLOW_CONSUMER_GROUP). The declarations live in the sibling services, so
+# the audit reads them at REQUIRED_ENV_REF -- origin/develop, the refs the weekly
+# E2E Behaviour run builds: `git fetch origin` in every sibling first (CI clones
+# them). The registry (binaries, repos, env) comes from the harness's own files.
+.PHONY: required-env-test required-env
+required-env-test: ## unit-test the harness-env sensor offline (synthetic sources only)
+	python3 scripts/test_check_required_env.py
+
+required-env: ## audit env.sh + scripts/services.sh against the siblings at REQUIRED_ENV_REF
+	python3 scripts/check-required-env.py --ref $(REQUIRED_ENV_REF)
+
+REQUIRED_ENV_REF ?= origin/develop
 
 down:
 	bash scripts/05-down-services.sh
