@@ -313,10 +313,15 @@ func (w *world) injectSiteDemandAt(site string, units int, sku string, hours int
 }
 
 // planningPublishesCapacityPlan drives the REAL warehouse-planning: it
-// registers a one-step path, registers a LOCATION constraint of ratePerHour
-// ORDER/hour for the site over the window, creates a capacity plan scoped
-// to the site (site_id is mandatory, ADR 0012) and publishes it, so its
+// registers a LOCATION constraint of ratePerHour ORDER/hour for the site over
+// the window, creates a capacity plan scoped to the site (site_id is
+// mandatory, ADR 0012) on the catalogue's PICK path, and publishes it, so its
 // outbox relay emits CapacityPlanPublished onto Kafka for NIP to ingest.
+//
+// The path is the PICK entry of the process-path catalogue every catalogue
+// consumer runs with (PATH_CATALOGUE_SOURCE=file, fixtures/process-paths/
+// sortable-fc.yaml): warehouse-planning no longer declares paths itself
+// (ADR-0025 stage 3 removed POST /process-paths; the answer is a 405).
 func (w *world) planningPublishesCapacityPlan(site string, ratePerHour, hours int) error {
 	site = w.rs(site)
 	// ONE clock reading, so the window is exactly hours+1 long and the plan's
@@ -324,13 +329,8 @@ func (w *world) planningPublishesCapacityPlan(site string, ratePerHour, hours in
 	now := time.Now().UTC()
 	start := now.Add(-1 * time.Hour).Truncate(time.Second)
 	end := now.Add(time.Duration(hours) * time.Hour).Truncate(time.Second)
-	const pathID = "e2e-transfer-path"
+	const pathID = "PICK" // the catalogue's pick path (see the comment above)
 
-	if err := w.expectOK2xx(w.doJSON(http.MethodPost, warehousePlanningBaseURL+"/process-paths", map[string]any{
-		"id": pathID, "name": "E2E inter-warehouse transfer path", "steps": []string{"PICK"},
-	})); err != nil {
-		return fmt.Errorf("register process path: %w", err)
-	}
 	if err := w.expectOK2xx(w.doJSON(http.MethodPost, warehousePlanningBaseURL+"/process-capacities", map[string]any{
 		"process_type": "PICK", "location": site,
 		"window_start": start.Format(time.RFC3339), "window_end": end.Format(time.RFC3339),
