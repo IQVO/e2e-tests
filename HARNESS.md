@@ -29,6 +29,7 @@ harness-template: v4
 | `guide-lint` job: `guide_lint.py` (skills load, cited paths and `make` targets exist, context budget), `repo_lint.py` (workflow paths, `needs:`, Dependabot entries, stale owner, placeholders), `test_hook.py`, `test_red_issue.py`, `test_repo_lint.py` | `.github/workflows/ci.yml` | PR + push to develop/main | yes |
 | `build-and-vet` job: gofmt check, `go vet ./...`, `go test -c` (compile-check of the godog suite; it is not run) | ci.yml | PR + push | yes |
 | `seed-products-tests` job: offline tests of the seeders (`cmd/seed-*`), `cmd/warehouse-day`, `internal/...` against contract fakes; `scripts/test_harvest_fulfilment_products.py` | ci.yml | PR + push | yes |
+| Required-environment sensor: `scripts/check-required-env.py` with `scripts/test_check_required_env.py`: every binary the harness starts (read from `scripts/services.sh` and `scripts/03-up-services.sh`, 28 today) must receive every boot-required variable its own `cmd/<pkg>` declares, else `required-env: N gap(s)` and exit 1; `make required-env-test` runs the unit tests offline, `make required-env` audits the sibling services at `REQUIRED_ENV_REF` | ci.yml `seed-products-tests` job (unit tests offline, then the audit against the siblings' develop) | PR + push | yes |
 | `scripts-sanity` job: `bash -n scripts/*.sh`, `docker compose config` | ci.yml | PR + push | yes |
 | E2E Behaviour: `bootstrap-scenario`, `inter-warehouse-transfer-scenario`, `inbound-receiving-scenario`, `slotting-optimization-scenario`, `returns-exceptions-scenario`, `yard-journey-scenario` (real multi-repo checkout, real Kafka and Postgres) | `.github/workflows/e2e-behaviour.yml` | weekly (Mon 07:00 UTC) + manual | scheduled signal; `bootstrap-scenario` opens/closes a `harness:red` issue via `red_issue.py` |
 | CodeQL (Go) | `.github/workflows/codeql.yml` | PR, push, weekly | yes |
@@ -36,7 +37,8 @@ harness-template: v4
 | The full godog suite (`bash scripts/04-run-tests.sh`, `make run`) | local only | before merging a scenario change | by hand |
 
 Local gates: `make check-fast` (fmt-check + vet; the agent Stop hook runs it), `make check` (adds
-`go test -c`, script syntax, compose config), `make check-all` (= check), `make seed-tests`,
+`go test -c`, script syntax, compose config, `required-env-test`), `make check-all` (= check), `make seed-tests`,
+`make required-env` (the boot-required-variable audit against the sibling services),
 `make guide-lint`, `make harness-test`.
 
 ## Agent runtime harness
