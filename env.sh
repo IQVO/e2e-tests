@@ -403,6 +403,12 @@ INVENTORY_INBOUND_RECEIPT_CONSUMER_GROUP="inventory-storage-inbound-receipt-${E2
 # execution's TaskCompleted confirm-pick fact (its ADR 0035).
 INVENTORY_RETURN_LINE_CONSUMER_GROUP="inventory-storage-return-line-${E2E_CONSUMER_GROUP_SUFFIX}"
 INVENTORY_TASK_COMPLETED_CONSUMER_GROUP="inventory-storage-task-completed-${E2E_CONSUMER_GROUP_SUFFIX}"
+# inventory-storage's slot-plan consumer (ADR 0050; slotting-optimization's
+# warehouse.slotting-optimization.events, the forward_pick_faces copy) is the
+# one consumer on that service whose group env DOES have a literal default
+# (inventory-storage-slot-plan), which would join the live cluster's group --
+# always override, like warehouse-planning's two below.
+INVENTORY_SLOT_PLAN_CONSUMER_GROUP="inventory-storage-slot-plan-${E2E_CONSUMER_GROUP_SUFFIX}"
 
 # returns-processing's three local-copy consumers (its ADR 0003; each group
 # env is mandatory on the service, no default), all per-run.
@@ -410,14 +416,20 @@ RETURNS_PRODUCT_CLASSIFICATION_CONSUMER_GROUP="returns-processing-product-classi
 RETURNS_ORDER_LINES_CONSUMER_GROUP="returns-processing-order-lines-${E2E_CONSUMER_GROUP_SUFFIX}"
 RETURNS_MANIFEST_CONSUMER_GROUP="returns-processing-manifests-${E2E_CONSUMER_GROUP_SUFFIX}"
 
-# exception-management's six fact consumers (the pinned source topics of its
+# exception-management's fact consumers (the pinned source topics of its
 # .claude/rules/integration-events.md; each group env is mandatory on the
-# service, no default), all per-run.
+# service, no default), all per-run. The held-stock view (its ADR 0012) reads
+# inventory-storage's StockHeld / StockDispositioned / StockReleased on
+# warehouse.inventory.events -- the SAME topic as the inventory group above --
+# under its OWN group, so the two concerns keep independent offsets and
+# failure isolation; the service made its variable mandatory and the weekly
+# run died at boot until it was added here.
 EXCEPTIONS_FULFILLMENT_CONSUMER_GROUP="exception-management-fulfillment-${E2E_CONSUMER_GROUP_SUFFIX}"
 EXCEPTIONS_WORK_PLANNING_CONSUMER_GROUP="exception-management-work-planning-${E2E_CONSUMER_GROUP_SUFFIX}"
 EXCEPTIONS_NETWORK_FULFILLMENT_CONSUMER_GROUP="exception-management-network-fulfillment-${E2E_CONSUMER_GROUP_SUFFIX}"
 EXCEPTIONS_ORDER_CORRELATION_CONSUMER_GROUP="exception-management-order-correlation-${E2E_CONSUMER_GROUP_SUFFIX}"
 EXCEPTIONS_INVENTORY_CONSUMER_GROUP="exception-management-inventory-${E2E_CONSUMER_GROUP_SUFFIX}"
+EXCEPTIONS_HELD_STOCK_CONSUMER_GROUP="exception-management-held-stock-${E2E_CONSUMER_GROUP_SUFFIX}"
 EXCEPTIONS_RETURNS_CONSUMER_GROUP="exception-management-returns-${E2E_CONSUMER_GROUP_SUFFIX}"
 
 # inbound-receiving's remaining always-on consumers (all mandatory env on its
@@ -488,6 +500,11 @@ WAREHOUSE_PLANNING_DOCK_APPOINTMENT_CONSUMER_GROUP="warehouse-planning-dock-appo
 WAREHOUSE_PLANNING_OBSERVED_CAPACITY_CONSUMER_GROUP="warehouse-planning-observed-capacity-${E2E_CONSUMER_GROUP_SUFFIX}"
 # warehouse-planning ADR 0022: the labour-standard copy of labor-performance (required at boot).
 WAREHOUSE_PLANNING_LABOR_STANDARD_CONSUMER_GROUP="warehouse-planning-labor-standards-${E2E_CONSUMER_GROUP_SUFFIX}"
+# warehouse-planning ADR 0025: the process-flow copy of process-path-management
+# (warehouse.process-path-management.events), the local copy the path capacity
+# resolves a path id from (flows first). Mandatory at boot like the six above;
+# the 2026-11-30 weekly transfer job died at boot until it was added here.
+WAREHOUSE_PLANNING_PROCESS_FLOW_CONSUMER_GROUP="warehouse-planning-process-flows-${E2E_CONSUMER_GROUP_SUFFIX}"
 # workforce-management ADR 0043: the labour-plan copy of warehouse-planning (required at boot).
 WORKFORCE_LABOUR_PLAN_CONSUMER_GROUP="workforce-management-labour-plans-${E2E_CONSUMER_GROUP_SUFFIX}"
 WAREHOUSE_PLANNING_DEMAND_SITE_ID="${WAREHOUSE_PLANNING_DEMAND_SITE_ID:-E2E-DEMAND}"

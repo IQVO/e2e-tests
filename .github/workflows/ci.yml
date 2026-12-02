@@ -80,6 +80,26 @@ jobs:
       # warehouse-day: the storefront-site guard and the POST /orders body; retail-day: the release window and the preflight (httptest fakes, offline).
       - run: go test ./cmd/warehouse-day/... ./cmd/retail-day/... ./internal/...
       - run: python3 scripts/test_harvest_fulfilment_products.py
+      # The harness-env sensor (scripts/check-required-env.py, unit-tested
+      # offline like the harvester above): every binary scripts/services.sh and
+      # scripts/03-up-services.sh start must declare no required environment
+      # variable env.sh never sets. The declarations live in the sibling
+      # services, so they are checked out at develop -- the refs the weekly
+      # E2E Behaviour run builds -- under REPOS_ROOT, the list of repos coming
+      # from the harness registry itself (scripts/01-build.sh + env.sh), never
+      # a copy. This is what would have caught HELD_STOCK_EXCEPTIONS_CONSUMER_GROUP
+      # and PROCESS_FLOW_CONSUMER_GROUP before the 2026-11-30 weekly run.
+      - run: python3 scripts/test_check_required_env.py
+      - name: Check out every sibling service the harness starts (develop)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for repo in $(python3 scripts/check-required-env.py --list-repos); do
+            gh repo clone "IQVO/${repo}" "../${repo}" -- --quiet --depth 1 --branch develop
+          done
+      - name: Harness env covers every required variable of every started service
+        run: python3 scripts/check-required-env.py --ref HEAD
 
   scripts-sanity:
     runs-on: ubuntu-latest
