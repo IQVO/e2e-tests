@@ -318,10 +318,14 @@ func (w *world) injectSiteDemandAt(site string, units int, sku string, hours int
 // mandatory, ADR 0012) on the catalogue's PICK path, and publishes it, so its
 // outbox relay emits CapacityPlanPublished onto Kafka for NIP to ingest.
 //
-// The path is the PICK entry of the process-path catalogue every catalogue
-// consumer runs with (PATH_CATALOGUE_SOURCE=file, fixtures/process-paths/
-// sortable-fc.yaml): warehouse-planning no longer declares paths itself
-// (ADR-0025 stage 3 removed POST /process-paths; the answer is a 405).
+// The path is the PICK entry of the process-path catalogue the harness seeds
+// into process-path-management (fixtures/process-paths/sortable-fc.yaml).
+// warehouse-planning no longer declares paths itself (ADR-0025 stage 3 removed
+// POST /process-paths: a 405) and resolves only the paths an ACTIVE process flow
+// of process-path-management covers, learned from the flow events over Kafka:
+// so the harness first defines a one-stage flow on the catalogue's PICK path
+// (the producer's idempotent PUT /process-flows/{id}: 201 then 200) and waits
+// until the planner resolves the path before it plans on it.
 func (w *world) planningPublishesCapacityPlan(site string, ratePerHour, hours int) error {
 	site = w.rs(site)
 	// ONE clock reading, so the window is exactly hours+1 long and the plan's
@@ -330,6 +334,26 @@ func (w *world) planningPublishesCapacityPlan(site string, ratePerHour, hours in
 	start := now.Add(-1 * time.Hour).Truncate(time.Second)
 	end := now.Add(time.Duration(hours) * time.Hour).Truncate(time.Second)
 	const pathID = "PICK" // the catalogue's pick path (see the comment above)
+
+	if err := w.expectOK2xx(w.doJSON(http.MethodPut, processPathBaseURL+"/process-flows/e2e-transfer-flow", map[string]any{
+		"name":   "E2E inter-warehouse transfer flow",
+		"stages": []map[string]any{{"pathId": pathID, "processType": "PICK"}},
+	})); err != nil {
+		return fmt.Errorf("define the transfer process flow: %w", err)
+	}
+	// the flow event reaches warehouse-planning's consumer over Kafka: poll its
+	// own view of the path (200 once a flow covers it, 404 until then)
+	if err := eventually(func() error {
+		if err := w.doJSON(http.MethodGet, warehousePlanningBaseURL+"/process-paths/"+pathID, nil); err != nil {
+			return err
+		}
+		if w.last.status != http.StatusOK {
+			return fmt.Errorf("warehouse-planning resolves path %q: got %d (body: %s)", pathID, w.last.status, w.last.body)
+		}
+		return nil
+	}); err != nil {
+		return fmt.Errorf("warehouse-planning to learn path %q from the flow: %w", pathID, err)
+	}
 
 	if err := w.expectOK2xx(w.doJSON(http.MethodPost, warehousePlanningBaseURL+"/process-capacities", map[string]any{
 		"process_type": "PICK", "location": site,
