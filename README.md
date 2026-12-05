@@ -443,7 +443,7 @@ through Kong. Each creates its own run-scoped data; the shared-state limits are 
 | `@seller-scorecard` | seller-inbound | `GET /sellers/{id}/scorecard`: a shipment closed with a short and a missing carton gives `receiptAccuracyRate` = RECEIVED / reported, `discrepanciesByKind`, the documented `complianceTier`, and the seller still plans/confirms (informational); empty shape without NaN, 404, `invalid-window` 400. Reuses the `seller_inbound` steps for the shipment flow |
 | `@labor-standards` | labor-performance | `POST /standards` per handling unit: most-specific resolution with fallback, team lift only on CASE (`team-lift-requires-case-unit`), `unknown-handling-unit`, unit-less standard untouched. Restores the task-type-only PICK standard afterwards |
 | `@process-paths` | process-path-management | FULL_CASE / CROSS_DOCK / BREAK_CASE declared as in `catalogue/paths.json` (applied like `seed_catalogue.py`: 201 or 409), their definitions, selection by the declared criteria, invalid definitions refused |
-| `@pack-aware-estimate` | wes-work-planning + product-master | `POST /paths/{pathId}/charge` with `sku` + `pickUnit`: 36 eaches of a 12-per-case SKU are 3 handles with the case cube/weight; EACH is 36 handles; a plain bucket is unchanged |
+| `@workload-forecast` | warehouse-planning | `PUT/GET /workload-forecasts/{site_id}/{path_id}`: a first receipt is 201 at version 1, the identical buckets again are 200 with version and `received_at` unchanged (nothing written), changed buckets are 200 at version + 1, the path is answered in its canonical upper-case form, an unknown path is 404, and `no-forecast-buckets` / `missing-cpt` / `missing-bucket-quantity` / `negative-bucket-quantity` (422) and `malformed-cpt` (400) store nothing. Replaces `@pack-aware-estimate`: wes-work-planning ADR 0049 moved the charge forecast here and its stage E removed `POST /paths/{pathId}/charge` |
 
 Not exercisable through the public REST (not faked): process-path *step lists* (a ProcessPath has no steps) and a
 "select the path for these criteria" endpoint (none exists; selection is asserted on the listing).
@@ -452,9 +452,9 @@ Not exercisable through the public REST (not faked): process-path *step lists* (
 P=http://localhost:8000/api
 SELLER_INBOUND_BASE_URL=$P/seller-inbound VENDOR_CONNECTIVITY_BASE_URL=$P/vendor-connectivity \
 NODE_TOPOLOGY_BASE_URL=$P/node-topology OFFER_AVAILABILITY_BASE_URL=$P/offer-availability \
-NODE_PERFORMANCE_BASE_URL=$P/node-performance PRODUCT_MASTER_BASE_URL=$P/product-master \
+NODE_PERFORMANCE_BASE_URL=$P/node-performance \
 LABOR_PERFORMANCE_BASE_URL=$P/labor-performance PROCESS_PATH_BASE_URL=$P/process-path-management \
-WORK_PLANNING_BASE_URL=$P/wes-work-planning GODOG_TAGS=@phase5 \
+WAREHOUSE_PLANNING_BASE_URL=$P/warehouse-planning GODOG_TAGS=@phase5 \
 
 ## Phase 5 part B: case-multiple transfers and ship-in-own-container (`@phase5`, live cluster)
 
@@ -505,8 +505,8 @@ FULFILLMENT_BASE_URL=$P/fulfillment-execution KAFKA_BROKERS=localhost:9092 GODOG
 |---|---|---|
 | `LABOR_PERFORMANCE_BASE_URL` | `http://localhost:8000/api/labor-performance` | `/standards` (the older `LABOR_BASE_URL` serves the local-harness scenarios) |
 | `PROCESS_PATH_BASE_URL` | `http://localhost:8000/api/process-path-management` here (the harness default is `:8087`) | `/process-paths` |
-| `WORK_PLANNING_BASE_URL` | `http://localhost:8000/api/wes-work-planning` | `POST /paths/{pathId}/charge` |
-| `PRODUCT_MASTER_BASE_URL` | the existing variable | pack levels with dims |
+| `WAREHOUSE_PLANNING_BASE_URL` | the harness default is `:8100`; set to `http://localhost:8000/api/warehouse-planning` for part A | `PUT/GET /workload-forecasts/{site_id}/{path_id}` (part A) and the capacity plans of the part B approval scenarios |
+| `PRODUCT_MASTER_BASE_URL` | the existing variable | part B: pack levels with dims |
 | `NETWORK_INVENTORY_PLANNING_BASE_URL` | `NIP_BASE_URL` | NIP approval, GET transfer, proposals (the approval steps also use `NIP_BASE_URL` and `WAREHOUSE_PLANNING_BASE_URL`) |
 | `KAFKA_BROKERS` | `localhost:9092` | the kind broker the injected `SiteSkuDemandChanged` is published to |
 

@@ -16,7 +16,7 @@
 
 GO ?= go
 
-.PHONY: help fmt fmt-check vet test-compile scripts-sanity compose-config check check-all up run soak warehouse-day seed-products seed-inventory seed-tests provision-storefront provision-storefront-dry-run provision-storefront-verify retail-day retail-day-preflight down
+.PHONY: help fmt fmt-check vet test-compile scripts-sanity compose-config check check-all up run soak warehouse-day seed-products seed-inventory seed-tests provision-storefront provision-storefront-dry-run provision-storefront-verify retail-day retail-day-preflight required-env-test required-env coverage-manifest-test coverage-manifest down
 
 help:
 	@echo "e2e-tests — local quality gate (targets mirror .github/workflows/ci.yml)"
@@ -29,7 +29,7 @@ help:
 	@echo "  scripts-sanity  bash -n every scripts/*.sh (shell syntax check)"
 	@echo "  compose-config  docker compose -f docker-compose.yml config"
 	@echo ""
-	@echo "  check           FAST bundle: fmt-check vet test-compile scripts-sanity compose-config required-env-test"
+	@echo "  check           FAST bundle: fmt-check vet test-compile scripts-sanity compose-config required-env-test coverage-manifest-test"
 	@echo "  check-all       alias for check — this repo has no local unit-test layer beyond compile-check"
 	@echo ""
 	@echo "  Full black-box suite against a live fleet (see README.md):"
@@ -45,6 +45,11 @@ help:
 	@echo "  required-env-test  unit-test the sensor offline (no sibling checkout needed)"
 	@echo "  required-env       fail when a binary the harness starts requires a variable env.sh never sets;"
 	@echo "                    reads the siblings at REQUIRED_ENV_REF (default origin/develop -- fetch them first)"
+	@echo ""
+	@echo "  Coverage-inventory sensor (scripts/check-coverage-manifest.py):"
+	@echo "  coverage-manifest-test  unit-test the sensor offline (synthetic git trees)"
+	@echo "  coverage-manifest       fail when coverage.yaml disagrees with warehouse-infra's application registry"
+	@echo "                          or any repo's cmd/ runtimes at origin/develop (siblings under REPOS_ROOT; fetch them first)"
 	@echo ""
 	@echo "  Storefront (kind cluster via Kong; see docs/storefront-provisioning.md):"
 	@echo "  provision-storefront          WRITES: network seed + dictionary check + cmd/seed-storefront, verified; a rerun writes nothing"
@@ -83,9 +88,10 @@ compose-config:
 	docker compose -f docker-compose.yml config
 
 # The fast self-correction loop: run this after every change, before committing.
-# required-env-test is offline (synthetic sources); the audit against the real
-# siblings is `make required-env` and CI's seed-products-tests job.
-check: fmt-check vet test-compile scripts-sanity compose-config required-env-test
+# required-env-test and coverage-manifest-test are offline (synthetic sources /
+# git trees); the audits against the real siblings are `make required-env` and
+# `make coverage-manifest`, and CI's seed-products-tests job.
+check: fmt-check vet test-compile scripts-sanity compose-config required-env-test coverage-manifest-test
 
 # No separate deeper local gate here (no DB/broker-backed unit tests, and
 # the full godog suite needs the whole fleet up — see 'make run').
@@ -152,6 +158,22 @@ REQUIRED_ENV_REF ?= origin/develop
 
 down:
 	bash scripts/05-down-services.sh
+
+# --- coverage-inventory sensor (scripts/check-coverage-manifest.py) -----------
+# coverage.yaml declares every deployed surface of the fleet. The deployed truth is
+# warehouse-infra's application registry (terraform/apps.yaml) plus each repo's own
+# committed cmd/ tree at origin/develop, so fetch the siblings first; the registry
+# needs every application, the console and warehouse-infra
+# (`python3 scripts/check-coverage-manifest.py --list-repos`). The 2026-12-05 audit
+# found 184 stale rows this way (15 undeployed components missing, every cmd/a2a unlisted).
+.PHONY: coverage-manifest-test coverage-manifest
+coverage-manifest-test: ## unit-test the coverage-inventory sensor offline (synthetic git trees)
+	python3 scripts/check_coverage_manifest_test.py
+
+coverage-manifest: ## fail when coverage.yaml disagrees with the registry or any cmd/ runtime
+	python3 scripts/check-coverage-manifest.py --repos-root $(REPOS_ROOT)
+
+REPOS_ROOT ?= $(abspath ..)
 
 # --- agent harness (harness-template v3) -----------------------------------
 .PHONY: check-fast guide-lint harness-test
