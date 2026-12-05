@@ -70,7 +70,7 @@ jobs:
   # derivation rules of the fulfilment harvester. All offline.
   seed-products-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -100,6 +100,30 @@ jobs:
           done
       - name: Harness env covers every required variable of every started service
         run: python3 scripts/check-required-env.py --ref HEAD
+      # The coverage-inventory sensor (scripts/check-coverage-manifest.py, unit-tested
+      # offline by `make check`): coverage.yaml must declare exactly the surfaces the
+      # deployment registry (warehouse-infra terraform/apps.yaml) deploys and list every
+      # cmd/ runtime of every application, at develop. The registry, the console (its
+      # lazy imports name the mfe owners) and every application are checked out the same
+      # way as the services above; the list comes from the sensor itself, never a copy.
+      - name: Check out the deployment registry and the console (develop)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for repo in warehouse-infra warehouse-console; do
+            [ -d "../${repo}" ] || gh repo clone "IQVO/${repo}" "../${repo}" -- --quiet --depth 1 --branch develop
+          done
+      - name: Check out every application of the registry (develop)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for repo in $(python3 scripts/check-coverage-manifest.py --list-repos); do
+            [ -d "../${repo}" ] || gh repo clone "IQVO/${repo}" "../${repo}" -- --quiet --depth 1 --branch develop
+          done
+      - name: Coverage inventory matches the deployment registry and every cmd/ runtime
+        run: python3 scripts/check-coverage-manifest.py
 
   scripts-sanity:
     runs-on: ubuntu-latest

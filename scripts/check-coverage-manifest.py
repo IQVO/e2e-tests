@@ -7,6 +7,11 @@ flags that decide which surfaces exist (kind, database, analytics,
 frontend_remote, site). Binary names are verified against each repo's
 own committed cmd/ tree at origin/develop (or an exact-SHA snapshot via
 --refs, as the cluster-acceptance release gate does).
+
+Usage:
+    python3 scripts/check-coverage-manifest.py                      # siblings at origin/develop
+    python3 scripts/check-coverage-manifest.py --list-repos         # repos to check out first (CI)
+    python3 scripts/check_coverage_manifest_test.py                 # the sensor's own tests
 """
 import argparse
 import io
@@ -114,12 +119,27 @@ def check(manifest, trees):
     return errors
 
 
+def list_repos(repos_root, refs=None):
+    """Every repo the inventory needs besides e2e-tests: the deployment registry, the console
+    (its lazy imports name the mfe owners) and every application the registry or the manifest names."""
+    ref = (refs or {}).get("warehouse-infra", "origin/develop")
+    infra = read_git_tree(repos_root / "warehouse-infra", ref)
+    manifest_path = pathlib.Path(__file__).resolve().parents[1] / "coverage.yaml"
+    declared = yaml.safe_load(manifest_path.read_text())["components"]
+    names = set(declared) | set(registry_from(infra)) | {"warehouse-console", "warehouse-infra"}
+    return sorted(names)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repos-root", type=pathlib.Path, default=pathlib.Path(__file__).resolve().parents[2])
     parser.add_argument("--manifest", type=pathlib.Path, default=pathlib.Path(__file__).resolve().parents[1] / "coverage.yaml")
     parser.add_argument("--refs", type=pathlib.Path, help="JSON repo -> exact SHA (CI resolved snapshot)")
+    parser.add_argument("--list-repos", action="store_true", help="print the repos the inventory needs (for a CI checkout)")
     args = parser.parse_args()
+    if args.list_repos:
+        print("\n".join(list_repos(args.repos_root.resolve(), json.loads(args.refs.read_text()) if args.refs else None)))
+        return 0
     manifest = yaml.safe_load(args.manifest.read_text())
     refs = json.loads(args.refs.read_text()) if args.refs else None
     infra = read_git_tree(args.repos_root / "warehouse-infra", refs["warehouse-infra"] if refs else "origin/develop")
