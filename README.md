@@ -552,6 +552,38 @@ SLOTTING_BASE_URL=$P/slotting-optimization KAFKA_BROKERS=localhost:9092 GODOG_TA
 No new environment variable: `SLOTTING_BASE_URL`, `FACILITY_BASE_URL`, `PRODUCT_MASTER_BASE_URL` and `KAFKA_BROKERS` are the
 existing ones (`SLOTTING_BASE_URL` defaults to `http://localhost:8109`, so through Kong it must be set as above).
 
+## Simulated week (`cmd/week`)
+
+Seven back-to-back simulated days, so orders keep flowing through the WMS and the WES for a week instead of one
+day. Each day runs, in order, a **warehouse-day** (`scripts/07-run-warehouse-day.sh`: the building SIM1 on its
+own, orders straight into order-management) and a **retail-day** (`scripts/11-run-retail-day.sh`: storefront ->
+order-sourcing -> the network node -> order-management -> WES on AUS3 -> dock -> doorstep). The week adds no
+writes of its own: it plans the runs, plays the two scripts, and judges the lot. A "day" is one simulator run,
+not a calendar day, and the two legs run one after the other because both revise fleet-wide catalogues
+(process paths, labor standards).
+
+```sh
+make week-dry-run                                  # the plan: run ids, seeds, volumes; touches nothing
+make week                                          # WRITES: 7 days x 2 legs (hours); report in run/week-<id>.json
+make week WEEK_ARGS="-days 3 -legs warehouse"      # the building alone, three days
+make week WEEK_ARGS="-first-day sat -shoppers 12"  # start on Saturday, a busier base day
+```
+
+Volume follows the weekday (`internal/week.Profiles`, an assumed e-commerce shape, not measured data): the
+warehouse takes Monday's weekend backlog (x1.25) and a quiet Sunday (x0.60); the network peaks Friday and
+Saturday (x1.25). `-orders` (default 100) and `-shoppers` (default 8, floor 5) set the base day.
+
+- **Run ids and seeds:** `<week-id>W<day>` (warehouse) and `<week-id>R<day>` (retail); every seed derives from
+  `-seed`, which the plan prints, so a week repeats from its report.
+- **Preflight:** with the network leg on, the week first runs retail-day's read-only preflight (cluster gate,
+  health of every context, the node ACTIVE, the release window, the Kafka port-forward of
+  `docs/retail-day-journey.md`); a failure exits 2 before anything is written. `-skip-preflight` omits it.
+- **Network timing:** `-network-mode start-now` (default) plays each retail-day now and waits for each purchase
+  order's computed release (bounded by retail-day's `-link-timeout`); `window` sleeps until the real release
+  window opens, so a week then takes about a calendar week.
+- **Verdict:** a failed step stops the week and the rest are reported SKIP (`-keep-going` plays on); an
+  interrupted week exits 1. Each step's console output is kept in `run/week-<id>/<day>-<leg>-<run id>.log`.
+
 ## Real product catalogue (`cmd/seed-products`)
 
 Registers **at least 10,000 real products** in product-master through its
