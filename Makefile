@@ -16,7 +16,7 @@
 
 GO ?= go
 
-.PHONY: help fmt fmt-check vet test-compile scripts-sanity compose-config check check-all up run soak warehouse-day seed-products seed-inventory seed-tests provision-storefront provision-storefront-dry-run provision-storefront-verify retail-day retail-day-preflight required-env-test required-env coverage-manifest-test coverage-manifest down
+.PHONY: help fmt fmt-check vet test-compile scripts-sanity compose-config check check-all up run soak warehouse-day seed-products seed-inventory seed-tests provision-storefront provision-storefront-dry-run provision-storefront-verify retail-day retail-day-preflight week week-dry-run required-env-test required-env coverage-manifest-test coverage-manifest down
 
 help:
 	@echo "e2e-tests — local quality gate (targets mirror .github/workflows/ci.yml)"
@@ -56,6 +56,8 @@ help:
 	@echo "  provision-storefront-dry-run  the same checks and plans, nothing written"
 	@echo "  provision-storefront-verify   read-only: network verify, dictionary check, purchasable/quote/search verify"
 	@echo "  retail-day-preflight          read-only: cluster gate + REST checks + Kafka dead-letter snapshot for the three-tier run (docs/adr/0001-retail-day.md)"
+	@echo "  week-dry-run                  prints the simulated week's plan (cmd/week); touches nothing"
+	@echo "  week                          WRITES: 7 days of warehouse-day + retail-day at weekday volumes; WEEK_ARGS=\"-days 3 -legs warehouse\" (needs the Kafka port-forward of retail-day)"
 	@echo "  retail-day                    WRITES: the three-tier day (shoppers -> floor -> dock -> network -> doorstep), judged; RETAIL_DAY_ARGS=\"-start-now\" (needs a Kafka port-forward: docs/retail-day-journey.md)"
 	@echo "  down            scripts/05-down-services.sh — stops only what 'make up' started"
 
@@ -134,10 +136,18 @@ retail-day-preflight:
 retail-day:
 	bash scripts/11-run-retail-day.sh $(RETAIL_DAY_ARGS)
 
+# The simulated week (cmd/week): seven back-to-back days, each a warehouse-day (SIM1) and a retail-day
+# (storefront -> network -> AUS3 floor), at the volume of its weekday. WEEK_ARGS="-days 3 -legs warehouse".
+week-dry-run:
+	$(GO) run ./cmd/week -dry-run $(WEEK_ARGS)
+
+week:
+	$(GO) run ./cmd/week $(WEEK_ARGS)
+
 # Offline tests of the seeders (contract fakes; no cluster) and of warehouse-day's site guard
 # and order body (httptest fakes), as in CI's seed-products-tests job.
 seed-tests:
-	$(GO) test ./cmd/seed-products/... ./cmd/seed-inventory/... ./cmd/seed-storefront/... ./cmd/warehouse-day/... ./cmd/retail-day/... ./internal/...
+	$(GO) test ./cmd/seed-products/... ./cmd/seed-inventory/... ./cmd/seed-storefront/... ./cmd/warehouse-day/... ./cmd/retail-day/... ./cmd/week/... ./internal/...
 
 # --- harness-env sensor (scripts/check-required-env.py) --------------------
 # Every binary scripts/services.sh and scripts/03-up-services.sh start must declare
