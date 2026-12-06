@@ -365,6 +365,13 @@ The day, hour by hour:
 | 10:00, 13:00 | inventory control | cycle counts (one deliberate shortage), replenishment + `POST /orders/{id}/allocation-retries` for backorders |
 | 22:00+ | auditor | per-order trace across order-management, WES, inventory, fulfillment, packages, labor scorecards and Kafka; inventory conservation; DLQ count |
 
+Against the k3s cluster the event audit reads Kafka through a port-forward the harness does not start:
+`kubectl --context k3s-multipass -n warehouse-systems port-forward --address 127.0.0.1 svc/kafka 9092:9092`
+(`KAFKA_BROKERS`, default `localhost:9092`; `WAREHOUSE_GATEWAY=http://localhost:8000/api` for the REST side).
+The broker has no external listener and advertises its in-cluster DNS name, so the tap dials the one address it
+was given for every connection (`sim.PinnedDialer`), whatever the metadata names. Without the forward the audit
+checks fail ("event tap healthy", "integration events published") while the floor itself can still pass.
+
 The run prints an end-of-day report (hourly snapshots, per-associate
 throughput, events per topic, per-order problems, PASS/FAIL checks) and writes
 `run/warehouse-day-<RUN_ID>.json`. Exit code is non-zero unless the warehouse
