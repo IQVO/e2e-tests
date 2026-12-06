@@ -39,7 +39,8 @@ type EventTap struct {
 // `.dlq` topic) at the topic's current end. log may be nil.
 func StartTap(ctx context.Context, brokers []string, runID string, topics []string, log LogFunc) (*EventTap, error) {
 	t := &EventTap{Counts: map[string]map[string]int{}, ByRef: map[string]map[string]int{}, Dlq: map[string]int{}, DlqLegacy: map[string]int{}, RunID: runID}
-	conn, err := IPv4Dialer().DialContext(ctx, "tcp", brokers[0])
+	dialer := PinnedDialer(brokers[0])
+	conn, err := dialer.DialContext(ctx, "tcp", brokers[0])
 	if err != nil {
 		return nil, err
 	}
@@ -59,7 +60,7 @@ func StartTap(ctx context.Context, brokers []string, runID string, topics []stri
 		}
 		r := kafkago.NewReader(kafkago.ReaderConfig{
 			Brokers: brokers, Topic: p.Topic, Partition: p.ID, MinBytes: 1, MaxBytes: 10 << 20, MaxWait: 500 * time.Millisecond,
-			Dialer: IPv4Dialer(),
+			Dialer: dialer,
 		})
 		if err := r.SetOffset(kafkago.LastOffset); err != nil {
 			return nil, err
@@ -201,14 +202,18 @@ func (t *EventTap) Close() {
 	}
 }
 
-// IPv4Dialer forces tcp4. The broker's EXTERNAL listener is published on
-// 127.0.0.1 only and advertises "localhost:9092"; Go resolves that to [::1]
-// first, so every partition reader would fail with "connection refused".
-func IPv4Dialer() *kafkago.Dialer {
+// PinnedDialer dials the one broker address it was given for every connection, whatever the cluster's
+// metadata names, and forces tcp4. The broker has no external listener (warehouse-infra ADR 0011): it
+// advertises its in-cluster DNS name (kafka-controller-0.kafka-controller-headless...), which a host cannot
+// resolve, so a reader that followed the metadata failed every partition with "no such host". Host-side
+// clients reach the broker through `kubectl port-forward --address 127.0.0.1 svc/kafka 9092:9092`, which
+// binds IPv4 only. One broker only, as in the fleet's single-node topology; the retail-day dead-letter
+// counter (internal/retailday/dlq) pins its address the same way.
+func PinnedDialer(addr string) *kafkago.Dialer {
 	nd := &net.Dialer{Timeout: 10 * time.Second}
 	return &kafkago.Dialer{
 		Timeout: 10 * time.Second,
-		DialFunc: func(ctx context.Context, _ string, addr string) (net.Conn, error) {
+		DialFunc: func(ctx context.Context, _ string, _ string) (net.Conn, error) {
 			return nd.DialContext(ctx, "tcp4", addr)
 		},
 	}

@@ -27,7 +27,7 @@ import (
 // whatever the metadata says: with a single broker the leader of every partition is behind that
 // address. A cluster with several brokers would answer NotLeaderForPartition for some partitions,
 // which is an error (the count is then unknown), never a wrong count. The address is dialled over
-// IPv4 only, like sim.IPv4Dialer, because `kubectl port-forward --address 127.0.0.1` binds IPv4
+// IPv4 only, like sim.PinnedDialer, because `kubectl port-forward --address 127.0.0.1` binds IPv4
 // and "localhost" resolves to ::1 first.
 type KafkaSource struct {
 	addr string
