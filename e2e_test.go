@@ -957,15 +957,46 @@ func (w *world) registerStation(stationID, capabilities string) error {
 // CheckIn invariant: one occupant at a time). This publishes no domain
 // event of its own — the occupant is surfaced, best-effort, as
 // associateId on a LATER TaskCompleted event for any task this station
-// completes while the occupant remains checked in (see ADR-0014). Used
-// by labor_performance.feature to give a completed task a real
+// completes while the occupant remains checked in (see ADR-0014), which
+// labor_performance.feature relies on to give a completed task a real
 // associateId for labor-performance's consumer to score.
+//
+// Every scenario that claims work checks its station in first: with
+// CLAIM_REQUIRES_CHECKIN=true (fulfillment-execution ADR 0071) a claim at a
+// station nobody is checked in at is refused 409 station-not-checked-in.
 func (w *world) checkInStation(associateID, stationID string) error {
-	associateID = w.rs(associateID)
-	stationID = w.rs(stationID)
-	return w.expectOK2xx(w.doJSON(http.MethodPost, fmt.Sprintf("%s/stations/%s/check-ins", fulfillmentBaseURL, stationID), map[string]any{
-		"occupantId": associateID,
-	}))
+	return w.checkInAt(w.rs(stationID), w.rs(associateID))
+}
+
+// checkInAt checks occupantID into stationID (ids already expanded). A
+// station a previous run left occupied (the soak's station ids are not
+// run-scoped) answers 409 station-occupied: it is checked out and checked in
+// again, so the occupant is this run's, the same recovery the warehouse-day
+// floor applies. Any other refusal fails the step.
+func (w *world) checkInAt(stationID, occupantID string) error {
+	url := fmt.Sprintf("%s/stations/%s/check-ins", fulfillmentBaseURL, stationID)
+	body := map[string]any{"occupantId": occupantID}
+	if err := w.doJSON(http.MethodPost, url, body); err != nil {
+		return err
+	}
+	if w.last.status == http.StatusConflict && strings.HasSuffix(problemType(w), "/station-occupied") {
+		if err := w.checkOutAt(stationID); err != nil {
+			return fmt.Errorf("check out the previous occupant of %s: %w", stationID, err)
+		}
+		if err := w.doJSON(http.MethodPost, url, body); err != nil {
+			return err
+		}
+	}
+	if err := w.expectOK2xx(nil); err != nil {
+		return fmt.Errorf("check %s into %s: %w", occupantID, stationID, err)
+	}
+	return nil
+}
+
+// checkOutAt clears the station's occupant (id already expanded), where a
+// scenario models the end of a shift.
+func (w *world) checkOutAt(stationID string) error {
+	return w.expectOK2xx(w.doJSON(http.MethodPost, fmt.Sprintf("%s/stations/%s/check-outs", fulfillmentBaseURL, stationID), nil))
 }
 
 // fulfillmentEventuallyCreatesTaskFor waits until fulfillment-execution has
@@ -1985,7 +2016,7 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	// soak backlog ramp (features/soak_backlog_ramp.feature, @soak —
 	// excluded from the default run, see TestMain's Tags option)
 	sc.Step(`^wes-work-planning has release-fed work pools for soak process paths "([^"]*)" and "([^"]*)" with the configured WIP limit$`, w.soakSeedWorkPools)
-	sc.Step(`^the configured picker and packer stations are registered in fulfillment-execution for soak$`, w.soakRegisterStations)
+	sc.Step(`^the configured picker and packer stations are registered in fulfillment-execution for soak, each with an associate checked in$`, w.soakRegisterStations)
 	sc.Step(`^backlog is ramped into process paths "([^"]*)" and "([^"]*)" for the configured soak duration with pickers and packers continuously processing$`, w.soakRampBacklog)
 	sc.Step(`^the soak run summary is printed$`, w.soakSummaryIsPrinted)
 }

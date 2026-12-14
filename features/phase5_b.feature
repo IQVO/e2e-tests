@@ -53,6 +53,8 @@ Feature: Phase 5 part B - case-multiple transfers and ship-in-own-container
     leaves exactly 11 eaches.
   - The PACK task is created with POST /tasks and claimed with claim-next by a
     station that has a private run-scoped capability (so no other task is touched).
+    A packer is checked in at that station before the claim: work is claimed only at a
+    checked-in station (fulfillment-execution ADR 0071).
 
   Background:
     Given network-inventory-planning and fulfillment-execution are healthy
@@ -184,6 +186,7 @@ Feature: Phase 5 part B - case-multiple transfers and ship-in-own-container
     Given SKU "SKU-P5B-OC-<run>" declares an EACH GTIN and a CASE pack level of 12 eaches with case dimensions 400x300x200 mm and 6500 g in product-master
     And the CASE GTIN of SKU "SKU-P5B-OC-<run>" eventually resolves in product-master as an active CASE of 12 eaches
     And a PACK station "ST-P5B-OC-<run>" is registered in fulfillment-execution
+    And associate "PACKER-P5B-OC-<run>" checks into station "ST-P5B-OC-<run>" in fulfillment-execution
     And the PACK task of order "ORD-P5B-OC-<run>" is claimed by that station in fulfillment-execution
     And fulfillment-execution eventually knows the CASE level of SKU "SKU-P5B-OC-<run>"
     When the station seals SKU "SKU-P5B-OC-<run>" in fulfillment-execution in its own container with line quantity 12
@@ -195,6 +198,7 @@ Feature: Phase 5 part B - case-multiple transfers and ship-in-own-container
   Scenario Outline: A pack line that is not exactly one full case is refused and nothing is sealed
     Given SKU "SKU-P5B-RF-<run>" declares an EACH GTIN and a CASE pack level of 12 eaches with case dimensions 400x300x200 mm and 6500 g in product-master
     And a PACK station "ST-P5B-RF-<run>" is registered in fulfillment-execution
+    And associate "PACKER-P5B-RF-<run>" checks into station "ST-P5B-RF-<run>" in fulfillment-execution
     And the PACK task of order "ORD-P5B-RF-<qty>-<run>" is claimed by that station in fulfillment-execution
     And fulfillment-execution eventually knows the CASE level of SKU "SKU-P5B-RF-<run>"
     When the station seals SKU "SKU-P5B-RF-<run>" in fulfillment-execution in its own container with line quantity <qty>
@@ -211,6 +215,7 @@ Feature: Phase 5 part B - case-multiple transfers and ship-in-own-container
   Scenario: A SKU without a CASE level cannot ship in its own container
     Given SKU "SKU-P5B-NC-<run>" declares only an EACH GTIN in product-master
     And a PACK station "ST-P5B-NC-<run>" is registered in fulfillment-execution
+    And associate "PACKER-P5B-NC-<run>" checks into station "ST-P5B-NC-<run>" in fulfillment-execution
     And the PACK task of order "ORD-P5B-NC-<run>" is claimed by that station in fulfillment-execution
     When the station seals SKU "SKU-P5B-NC-<run>" in fulfillment-execution in its own container with line quantity 12
     Then the seal is refused with status 422 and fulfillment-execution problem "ship-in-own-container-no-case-level"
@@ -220,6 +225,7 @@ Feature: Phase 5 part B - case-multiple transfers and ship-in-own-container
   Scenario: Sealing without the option behaves as before, even for a SKU that has a CASE
     Given SKU "SKU-P5B-OR-<run>" declares an EACH GTIN and a CASE pack level of 12 eaches with case dimensions 400x300x200 mm and 6500 g in product-master
     And a PACK station "ST-P5B-OR-<run>" is registered in fulfillment-execution
+    And associate "PACKER-P5B-OR-<run>" checks into station "ST-P5B-OR-<run>" in fulfillment-execution
     And the PACK task of order "ORD-P5B-OR-<run>" is claimed by that station in fulfillment-execution
     And fulfillment-execution eventually knows the CASE level of SKU "SKU-P5B-OR-<run>"
     When the station seals SKU "SKU-P5B-OR-<run>" in fulfillment-execution as an ordinary carton
@@ -230,6 +236,7 @@ Feature: Phase 5 part B - case-multiple transfers and ship-in-own-container
   Scenario: shipInOwnContainer without a lineQuantity is a 400 and seals nothing
     Given SKU "SKU-P5B-LQ-<run>" declares an EACH GTIN and a CASE pack level of 12 eaches with case dimensions 400x300x200 mm and 6500 g in product-master
     And a PACK station "ST-P5B-LQ-<run>" is registered in fulfillment-execution
+    And associate "PACKER-P5B-LQ-<run>" checks into station "ST-P5B-LQ-<run>" in fulfillment-execution
     And the PACK task of order "ORD-P5B-LQ-<run>" is claimed by that station in fulfillment-execution
     When the station seals SKU "SKU-P5B-LQ-<run>" in fulfillment-execution in its own container without a line quantity
     Then the response status is 400

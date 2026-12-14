@@ -62,6 +62,7 @@ Feature: Inter-warehouse transfer saga across real services
     And site "E2E-ORIGIN" holds 20 units of SKU "SKU-XFER-<run>" stowed in bin "E2E-ORIGIN-BIN-<run>" in inventory-storage
     And bin "E2E-DEST-BIN-<run>" with capacity 100 is registered at site "E2E-DEST" in inventory-storage
     And a station "station-xfer-<run>" is registered with capabilities "pick,dispatch" in fulfillment-execution
+    And associate "assoc-xfer-<run>" checks into station "station-xfer-<run>" in fulfillment-execution
 
     # --- approve: NIP -> inventory-storage allocates the origin stock -------
     When I approve a transfer of 5 units of SKU "SKU-XFER-<run>" from site "E2E-ORIGIN" to site "E2E-DEST" in network-inventory-planning
