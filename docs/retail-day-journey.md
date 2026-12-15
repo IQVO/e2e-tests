@@ -59,7 +59,8 @@ America/Chicago; SAME_DAY is not offered. Confirm answers 200 `COMPLETED | DECLI
 - Voided on amount mismatch, requote, rejected placement and the 22 h give-up; released on `FulfillmentCancelled` /
   `FulfillmentUnsourceable`. Refunded only on `PackageLost` / `PackageReturned` or a manual `POST /refunds` (not in
   the BFF).
-- Cancel before the PO is accepted releases the hold; after that, 409 and no money moves.
+- Cancel before the PO is accepted releases the hold; after that, 409 and no money moves. A cancel that races the
+  vendor's acceptance is refused and no money moves either (see [The vendor cancel race](#the-vendor-cancel-race)).
 
 ## 4. Placed order to held order in the warehouse
 
@@ -83,6 +84,43 @@ America/Chicago; SAME_DAY is not offered. Confirm answers 200 `COMPLETED | DECLI
    - one order-management order per PO is held by the unique PO row, the stable key and the stored hold.
 5. order-management publishes `OrderAllocated` (lines `{line_no, sku, path_id, gift_wrap}`, promise date, promise cpt id).
    wes-work-planning creates a unit `<orderId>-line-<n>` in pool `PICK`.
+
+### The vendor cancel race
+
+Read from `origin/develop` `apis/asyncapi.yaml` of order-sourcing (70bdd0c, ADR 0023), vendor-connectivity (2674252, ADR
+0017) and customer-ordering (a2cb3b3). Not yet in the deployed images: warehouse-infra `terraform/targets/k3s.images.yaml`
+pins order-sourcing `f7508f8` (v0.1.11), vendor-connectivity `88970b7` (v0.1.13) and customer-ordering `1426ff6` (v0.1.13),
+all from 2026-11-22, before the handshake.
+
+With `VENDOR_CANCEL_HANDSHAKE` on (order-sourcing; default `true` on develop, answer timeout `VENDOR_CANCEL_ANSWER_TTL`,
+default 15m), a shopper cancel of a group RELEASED to a vendor node is a request, not a cancellation:
+
+1. customer-ordering: group `CANCELLATION_REQUESTED`, `CustomerOrderCancelled`.
+2. order-sourcing: the assignment stays RELEASED and raises `FulfillmentCancelRequested` (key = assignmentId,
+   `retailnetwork.order-sourcing.events`).
+3. vendor-connectivity answers on `retailnetwork.vendor-connectivity.events` (key = poNumber, `data.assignmentId`):
+   - PO ISSUED: `PurchaseOrderCancelled`; order-sourcing raises exactly one `FulfillmentCancelled`; the hold is released and
+     the order reads CANCELLED.
+   - PO ACK_PROCESSING (the vendor's ACCEPT is settling): the request is held; when the ack settles ACCEPTED,
+     `PurchaseOrderAccepted` and `PurchaseOrderCancelRefused {state ACCEPTED, reasonCode CANCEL_AFTER_ACKNOWLEDGEMENT}`.
+   - PO ACCEPTED or later: `PurchaseOrderCancelRefused` once.
+4. On the acceptance or the refusal, order-sourcing locks (`FulfillmentLocked`) and raises exactly one
+   `FulfillmentCancelRefused {reason CANCEL_AFTER_ACKNOWLEDGEMENT}`, never `FulfillmentCancelled`; customer-ordering moves the
+   group `CANCELLATION_REQUESTED -> LOCKED` (RefuseGroupCancellation). The vendor ships; the shopper path is a return.
+
+A cancel that arrives after order-sourcing has locked is refused with `CANCEL_AFTER_LOCK` and no handshake (or 409
+`cancel-after-lock` at customer-ordering once it has seen the lock): the race was not exercised.
+
+`internal/retailday/cancelrace` judges both outcomes from Kafka (read only, from an offset mark taken before each
+stimulus; exactly-once counts re-read to the end offsets after the expected fact):
+
+| Scenario | Stimulus | Expected |
+|---|---|---|
+| A, cancel before the acceptance | cancel | `FulfillmentCancelRequested`, one `PurchaseOrderCancelled`, one `FulfillmentCancelled`, no refusal; order CANCELLED |
+| B, cancel racing the acceptance | vendor ACCEPT, then cancel | one `FulfillmentCancelRefused` (CANCEL_AFTER_ACKNOWLEDGEMENT), one `PurchaseOrderCancelRefused` (same reasonCode), no `FulfillmentCancelled`; group LOCKED; `ErrRaceMissed` when the lock won |
+
+Scenario B needs the run to own the vendor's acknowledgement: on the live cluster network-fulfillment acknowledges every
+site-1 PO within a minute, so B runs only against a vendor node network-fulfillment does not map.
 
 ## 5. The warehouse floor and outbound
 
@@ -194,7 +232,7 @@ existing behaviour to report, not to work around.
 | G9 | F | `REQUOTE_REQUIRED` has no BFF route to accept the new quote (shopping-cart has `delivery-requote-acceptances`); the shopper must re-quote and re-select. | storefront-bff |
 | G10 | D | The listing -> SKU dictionary is GitOps (helm values) and listing ids are network-generated, so a reseed makes every PO `UNKNOWN_LISTING`. A run cannot create its own catalogue. | warehouse-infra |
 | G11 | F | `GET /orders/{id}` on the BFF shows checkout totals only when the cookie's checkoutId placed the order. | storefront-bff |
-| G12 | F | Cancel is possible only until the PO is accepted. | customer-ordering |
+| G12 | F | Cancel is possible only until the PO is accepted. A cancel racing the acceptance is answered, not lost, once order-sourcing and vendor-connectivity run the two-phase cancel (see [The vendor cancel race](#the-vendor-cancel-race)). | customer-ordering |
 | F1 | F | `DeliveryPointFlagged.trackingNumbers` names the packages "newly affected", but a strike holds ONE tracking number per visit (`internal/domain/deliverypoint/observe.go`: `addStrike`, `untold`), so when two packages of one order fail together on two routes only the first one of each visit is named: the second package never gets the flag, and its tracking view never shows the advisory. Read from the code, not observed on the cluster. | last-mile-delivery |
 
 ## Timing
