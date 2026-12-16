@@ -17,7 +17,11 @@ Feature: Sustained backlog-ramp soak across pickers and packers
   wes-work-planning's `/release` legitimately returns 409 (WIP limit
   reached / pool empty) and fulfillment-execution's `/task-claims`
   legitimately returns 409 (no claimable task) — both are EXPECTED under
-  ramping load, not failures. soak_test.go's runRamp prints a metrics
+  ramping load, not failures. Each station has an associate checked in for
+  the whole ramp (work is claimed only at a checked-in station,
+  fulfillment-execution ADR 0071), so a 409 station-not-checked-in is
+  counted as a claim error, never as "nothing claimable"; the associates
+  check out when the ramp ends. soak_test.go's runRamp prints a metrics
   summary at the end and only fails the scenario on a hard
   connectivity/setup problem (e.g. it never managed to enqueue a single
   work unit in the whole run).
@@ -28,6 +32,6 @@ Feature: Sustained backlog-ramp soak across pickers and packers
   @soak @e2e
   Scenario: Ramp backlog into PICK and PACK while pickers and packers continuously process it
     Given wes-work-planning has release-fed work pools for soak process paths "pick-soak" and "pack-soak" with the configured WIP limit
-    And the configured picker and packer stations are registered in fulfillment-execution for soak
+    And the configured picker and packer stations are registered in fulfillment-execution for soak, each with an associate checked in
     When backlog is ramped into process paths "pick-soak" and "pack-soak" for the configured soak duration with pickers and packers continuously processing
     Then the soak run summary is printed

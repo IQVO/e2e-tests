@@ -27,6 +27,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -164,6 +165,38 @@ func (w *world) soakRegisterStations() error {
 			return fmt.Errorf("registering packer station %d: %w", i, err)
 		}
 	}
+	// Work is claimed only at a checked-in station (fulfillment-execution
+	// ADR 0071): each station gets its own associate for the run, checked
+	// out again when the ramp ends.
+	for _, id := range w.soakStationIDs() {
+		if err := w.checkInAt(id, id+"-associate"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// soakStationIDs lists every picker and packer station of the run, in the
+// order the workers start.
+func (w *world) soakStationIDs() []string {
+	ids := make([]string, 0, w.soak.pickers+w.soak.packers)
+	for i := 0; i < w.soak.pickers; i++ {
+		ids = append(ids, fmt.Sprintf("soak-picker-%d", i))
+	}
+	for i := 0; i < w.soak.packers; i++ {
+		ids = append(ids, fmt.Sprintf("soak-packer-%d", i))
+	}
+	return ids
+}
+
+// soakCheckOutStations ends the run's shift: every station's associate
+// checks out.
+func (w *world) soakCheckOutStations() error {
+	for _, id := range w.soakStationIDs() {
+		if err := w.checkOutAt(id); err != nil {
+			return fmt.Errorf("checking out of soak station %s: %w", id, err)
+		}
+	}
 	return nil
 }
 
@@ -271,6 +304,11 @@ func (w *world) soakWorkerLoop(ctx context.Context, stationID, taskType string, 
 			} else {
 				m.completed.Add(1)
 			}
+		case status == http.StatusConflict && soakProblemSlug(body) == "station-not-checked-in":
+			// Not "nothing claimable": the station lost its occupant, and
+			// every further claim there is refused the same way.
+			m.claimErrors.Add(1)
+			sleepCtx(ctx, 500*time.Millisecond)
 		case status == http.StatusConflict:
 			m.claimRejected.Add(1)
 			sleepCtx(ctx, 300*time.Millisecond)
@@ -317,13 +355,28 @@ func (w *world) soakRampBacklog(pickPathID, packPathID string) error {
 
 	wg.Wait()
 
+	// The ramp is the shift: its associates check out when it ends.
+	checkOutErr := w.soakCheckOutStations()
+
 	if w.soak.metrics.enqueued.Load() == 0 {
 		return fmt.Errorf(
 			"soak run never successfully enqueued a single work unit on %q or %q — check connectivity (enqueue errors: %d)",
 			pickPathID, packPathID, w.soak.metrics.enqueueErrors.Load(),
 		)
 	}
-	return nil
+	return checkOutErr
+}
+
+// soakProblemSlug is the last path segment of an RFC 9457 problem body's
+// type ("" when the body is not a problem).
+func soakProblemSlug(body []byte) string {
+	var p struct {
+		Type string `json:"type"`
+	}
+	if json.Unmarshal(body, &p) != nil {
+		return ""
+	}
+	return p.Type[strings.LastIndex(p.Type, "/")+1:]
 }
 
 // ---------------------------------------------------------------------
