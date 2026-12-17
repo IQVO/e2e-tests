@@ -14,7 +14,7 @@ The suite must re-run cleanly against a DIRTY database (no reset between runs). 
 3. **Never scope shared reference data**: sites, zones, aisles, location types, catalogue path ids such as `pick-zone-a`. Use the idempotent `... exists in facility-layout` steps (`ensureSite`, `ensureAisle`, ... in `e2e_test.go`). `pick-t5-imbalance` cannot be scoped: `env.sh` pins it in `OPS_AGENT_PATH_TARGETS`.
 4. Keep assertions EXACT. If a number is wrong on run 2 (a fixed SKU reads 40 instead of 20) the id was not scoped; fix the id, never relax to `>=`.
 5. Never assert an aggregate queue depth as a proxy for "my task arrived" (scenarios share the PICK queue); query `GET /tasks?orderRef=` instead.
-6. `claim-next` is PULL dispatch (earliest CPT wins, caller cannot pick). You WILL claim an older scenario's leftover. Use the `claimNextTaskForOrder` step (it re-claims inside `eventually` until it gets its own task); the same idea for release is `releaseWorkEventuallyReleasesOrderLine`.
+6. `claim-next` is PULL dispatch (earliest CPT wins, caller cannot pick). You WILL claim an older scenario's leftover. Use the `claimNextTaskForOrder` step (it re-claims inside `eventually` until it gets its own task); the same idea for release is `releaseWorkEventuallyReleasesOrderLine`. Check the station in first (`associate "..." checks into station "..." in fulfillment-execution`): the harness runs fulfillment-execution with `CLAIM_REQUIRES_CHECKIN=true`, so a claim at an empty station is refused 409 `station-not-checked-in`.
 7. Do NOT purge tables in a setup step to "clean" interference. A purge inside `registerStation` deleted the task `flow_balance_exception.feature` was about to await (it releases work BEFORE registering stations).
 
 ## 2. Add a step (`e2e_test.go`)

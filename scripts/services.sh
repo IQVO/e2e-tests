@@ -214,7 +214,9 @@ up_wes() {
 # set to the repo root for that relative path to resolve. Its pack-view group
 # must differ from its classification group (both read
 # warehouse.product-master.events); INVENTORY_STORAGE_BASE_URL is mandatory
-# (a BREAK_CASE task completes through inventory-storage).
+# (a BREAK_CASE task completes through inventory-storage). CLAIM_REQUIRES_CHECKIN
+# runs the suite under the production rule (ADR 0071): work is claimed only at
+# a checked-in station, so every scenario that claims checks its station in.
 up_execution() {
   log "starting fulfillment-execution on ${FULFILLMENT_BASE_URL}"
   start_service_in execution "${FULFILLMENT_REPO}" "${BIN_DIR}/execution" \
@@ -222,6 +224,7 @@ up_execution() {
     DATABASE_URL="${FULFILLMENT_DB_URL}" \
     PGPASSWORD="fulfillment" \
     EVENT_PUBLISHER=kafka \
+    CLAIM_REQUIRES_CHECKIN=true \
     KAFKA_BROKERS="${KAFKA_BROKERS}" \
     WORK_RELEASED_CONSUMER_GROUP="${FULFILLMENT_CONSUMER_GROUP}" \
     PRODUCT_CLASSIFICATION_MODE=kafka \
