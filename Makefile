@@ -15,8 +15,9 @@
 # check-all — see the `up`/`run`/`down` targets for that local workflow.
 
 GO ?= go
+FUZZTIME ?= 10s
 
-.PHONY: help fmt fmt-check vet test-compile scripts-sanity compose-config check check-all up run soak warehouse-day seed-products seed-inventory seed-tests provision-storefront provision-storefront-dry-run provision-storefront-verify retail-day retail-day-preflight week week-dry-run required-env-test required-env coverage-manifest-test coverage-manifest down
+.PHONY: help fmt fmt-check vet test-compile scripts-sanity compose-config check check-all up run soak warehouse-day seed-products seed-inventory seed-tests provision-storefront provision-storefront-dry-run provision-storefront-verify retail-day retail-day-preflight week week-dry-run required-env-test required-env coverage-manifest-test coverage-manifest down prop fuzz-smoke
 
 help:
 	@echo "e2e-tests — local quality gate (targets mirror .github/workflows/ci.yml)"
@@ -30,6 +31,8 @@ help:
 	@echo "  compose-config  docker compose -f docker-compose.yml config"
 	@echo ""
 	@echo "  check           FAST bundle: fmt-check vet test-compile scripts-sanity compose-config required-env-test coverage-manifest-test"
+	@echo "  prop            property tests (rapid) at 1000 checks per property"
+	@echo "  fuzz-smoke      every Fuzz* target for $(FUZZTIME) each (CI prop-fuzz job; not in check)"
 	@echo "  check-all       alias for check — this repo has no local unit-test layer beyond compile-check"
 	@echo ""
 	@echo "  Full black-box suite against a live fleet (see README.md):"
@@ -98,6 +101,16 @@ check: fmt-check vet test-compile scripts-sanity compose-config required-env-tes
 # No separate deeper local gate here (no DB/broker-backed unit tests, and
 # the full godog suite needs the whole fleet up — see 'make run').
 check-all: check
+
+# --- property-based and fuzz tests (fleet rule property-and-fuzz-testing) ---
+# Property tests use pgregory.net/rapid; fuzz tests are native Go `Fuzz*`. Both already run under the
+# plain `go test ./internal/... ./cmd/...` of CI (rapid at 100 checks, fuzz on the committed seed corpus);
+# these two targets only turn the volume up. Not part of `check`: they take minutes.
+prop: ## property tests at 1000 checks per property (only the packages that import rapid)
+	GO=$(GO) ./scripts/prop.sh 1000
+
+fuzz-smoke: ## every Fuzz* target for $(FUZZTIME) each (the CI prop-fuzz job and the nightly run this)
+	GO=$(GO) ./scripts/fuzz-smoke.sh $(FUZZTIME)
 
 up:
 	bash scripts/02-up-infra.sh

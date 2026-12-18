@@ -162,6 +162,30 @@ jobs:
       - name: docker-compose config validation
         run: docker compose -f docker-compose.yml config
 
+  # Property-based and fuzz tests (fleet rule property-and-fuzz-testing). The rapid properties and the fuzz
+  # seed corpora already run in seed-products-tests; this job turns the volume up (1000 checks, 10s per
+  # fuzz target). Offline: no fleet, no Docker. A crashing fuzz input is under testdata/fuzz/<Target>/:
+  # commit it as a regression seed in the PR that fixes the bug. The nightly run is fuzz-nightly.yml.
+  prop-fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Property tests (make prop)
+        run: make prop
+      - name: Fuzz smoke (make fuzz-smoke)
+        run: make fuzz-smoke
+      - name: Upload crashing fuzz inputs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: fuzz-crashers
+          path: "**/testdata/fuzz/**"
+          if-no-files-found: ignore
+
   # NOTE: this repo's e2e_test.go (the actual godog suite) is intentionally
   # NOT run here. It is a black-box harness that drives 11 already-running
   # binaries built from FIVE sibling bounded-context repos plus this
