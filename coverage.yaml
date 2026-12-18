@@ -29,6 +29,13 @@ components:
       asrs-reports: asrs-reports
     nativeScenarios: []
     clusterChecks: []
+  b2b-storefront-bff:
+    kinds:
+    - backend
+    commands:
+      backend: api
+    nativeScenarios: []
+    clusterChecks: []
   checkout:
     kinds:
     - backend
