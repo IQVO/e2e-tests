@@ -37,8 +37,10 @@ name: E2E Behaviour
 # the first missing sibling.
 #
 # A scheduled run is what the weekly sensor reads; a manual run on develop counts
-# as proof too (harness-health), so both trigger the harness:red steps of the
-# bootstrap job.
+# as proof too (harness-health), so both trigger the harness-red job at the end,
+# which reports EVERY scenario job. Until 2026-12-17 only the bootstrap job had
+# issue steps, so the 2026-12-15 returns-exceptions and inbound-receiving
+# failures opened no issue and sat unseen.
 on:
   schedule:
     - cron: "0 7 * * 1" # weekly, Monday 7am UTC (1h after ci.yml's mutation job)
@@ -262,25 +264,12 @@ jobs:
         working-directory: e2e-tests
         run: tail -n 400 logs/*.log 2>&1 || true
 
-      - name: Open or refresh the harness:red issue on a failure of the weekly (or a manual develop) run
-        if: failure() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/develop'
-        working-directory: e2e-tests
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/harness/red_issue.py bootstrap-scenario "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-
-      - name: Close the harness:red issue when the weekly (or a manual develop) run recovers
-        if: success() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/develop'
-        working-directory: e2e-tests
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/harness/red_issue.py bootstrap-scenario --close
 
 
   # The inter-warehouse transfer saga (features/inter_warehouse_transfer.feature):
   # the bootstrap job's 8 services plus network-inventory-planning and
-  # warehouse-planning, over the same single-node Kafka. It has no harness:red
-  # issue steps of its own: red_issue.py is keyed to the bootstrap job. NOTE: this
+  # warehouse-planning, over the same single-node Kafka. Its failure is reported by
+  # the harness-red job at the end of this file, like every scenario. NOTE: this
   # job is the only place the scenario runs in CI; locally run it per README.md.
   inter-warehouse-transfer-scenario:
     runs-on: ubuntu-latest
@@ -1395,3 +1384,30 @@ jobs:
         working-directory: e2e-tests
         run: tail -n 400 logs/*.log 2>&1 || true
 
+  # One harness:red issue for the whole workflow, fed by every scenario job's
+  # result: a red scenario opens (or comments on) it, an all-green scheduled or
+  # manual develop run closes it. A new scenario job must be added to `needs`.
+  harness-red:
+    needs: [bootstrap-scenario, inter-warehouse-transfer-scenario, inbound-receiving-scenario, inbound-journey-scenario, slotting-optimization-scenario, returns-exceptions-scenario, yard-journey-scenario]
+    if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Open, refresh or close the harness:red issue from every scenario result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          failed="$(python3 -c 'import json,os; print(" ".join(sorted(j for j, r in json.loads(os.environ["NEEDS"]).items() if r["result"] not in ("success", "skipped"))))')"
+          if [[ -n "${failed}" ]]; then
+            echo "### Red scenario jobs: ${failed}" >> "$GITHUB_STEP_SUMMARY"
+            python3 scripts/harness/red_issue.py e2e-behaviour "${RUN_URL} (red jobs: ${failed})"
+          else
+            python3 scripts/harness/red_issue.py e2e-behaviour --close
+          fi
