@@ -529,12 +529,14 @@ SLOTTING_PACK_LEVEL_CONSUMER_GROUP="slotting-optimization-pack-level-${E2E_CONSU
 # visit arrival (yard-management VisitCheckedIn) and carton stow
 # (inventory-storage ContainerStowed).
 # (defined once, above)
-# exception-management's four further consumers (carton discrepancy from
-# inbound-receiving, yard-management, dock-scheduling, outbound-shipping).
+# exception-management's five further consumers (carton discrepancy from
+# inbound-receiving, yard-management, dock-scheduling, outbound-shipping,
+# asrs-control's blocked/released storage positions).
 EXCEPTIONS_CARTON_DISCREPANCY_CONSUMER_GROUP="exception-management-carton-discrepancy-${E2E_CONSUMER_GROUP_SUFFIX}"
 EXCEPTIONS_YARD_MANAGEMENT_CONSUMER_GROUP="exception-management-yard-management-${E2E_CONSUMER_GROUP_SUFFIX}"
 EXCEPTIONS_DOCK_SCHEDULING_CONSUMER_GROUP="exception-management-dock-scheduling-${E2E_CONSUMER_GROUP_SUFFIX}"
 EXCEPTIONS_OUTBOUND_SHIPPING_CONSUMER_GROUP="exception-management-outbound-shipping-${E2E_CONSUMER_GROUP_SUFFIX}"
+EXCEPTIONS_ASRS_CONTROL_CONSUMER_GROUP="exception-management-asrs-control-${E2E_CONSUMER_GROUP_SUFFIX}"
 # dock-scheduling's four mandatory consumers (yard-management's gate and unload
 # facts, facility-layout's dock slots and operating hours, inbound-receiving's
 # ASN, process-path-management's cut-off times) and yard-management's three

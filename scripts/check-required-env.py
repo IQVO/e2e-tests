@@ -31,7 +31,8 @@ How it works -- nothing below is a hand-typed copy of the estate:
    A site the resolver cannot read is reported as a failure, never skipped: a
    new declaration shape must extend this file, not slip past it.
 3. Conditional declarations (`X_MODE=kafka requires X_CONSUMER_GROUP`,
-   `X is required when Y is set`, `X=live requires ...`) count only when the
+   `X is required when Y is set`, `X is required when Y_MODE=http`,
+   `X=live requires ...`) count only when the
    harness turns the condition on for that service.
 
 Usage (stdlib only):
@@ -375,6 +376,10 @@ def analyse_format(fmt, args, text, pos, table, where, ctx):
     for m in re.finditer(r"%[sdvq] is required when %[sdvq] is set", fmt):
         cond = resolve(m.start() + len("%s is required when "))
         found.append(Declaration(resolve(m.start()), ("set", cond[0] if cond else None), where))
+    for m in re.finditer(r"%[sdvq] is required when (%[sdvq]|[A-Z][A-Z0-9_]+)=(%[sdvq]|[a-z]+)", fmt):
+        var = condition_var(m.group(1), m.start(1), fmt, args, text, pos, table, ctx)
+        value = condition_var(m.group(2), m.start(2), fmt, args, text, pos, table, ctx)
+        found.append(Declaration(resolve(m.start()), ("value", var, value), where))
     for m in re.finditer(r"%[sdvq] is required\b(?! when)", fmt):
         found.append(Declaration(resolve(m.start()), None, where))
     for m in re.finditer(r"requires\s+(%[sdvq]|[A-Z][A-Z0-9_]+)(=[a-z]+)?", fmt):
@@ -407,7 +412,11 @@ def analyse_errors_new(arg, text, pos, table, where, ctx):
             return [Declaration(resolve_expr(parts[0], text, pos, table, *ctx), None, where)]
         return []
     found = []
-    for m in re.finditer(r"([A-Z][A-Z0-9_]*) is required\b", message):
+    for m in re.finditer(r"([A-Z][A-Z0-9_]*) is required when ([A-Z][A-Z0-9_]*)=([a-z]+)\b", message):
+        found.append(Declaration([m.group(1)], ("value", m.group(2), m.group(3)), where))
+    for m in re.finditer(r"([A-Z][A-Z0-9_]*) is required when ([A-Z][A-Z0-9_]*) is set\b", message):
+        found.append(Declaration([m.group(1)], ("set", m.group(2)), where))
+    for m in re.finditer(r"([A-Z][A-Z0-9_]*) is required\b(?! when)", message):
         found.append(Declaration([m.group(1)], None, where))
     for m in re.finditer(r"([A-Z][A-Z0-9_]*)=([a-z]+) requires ([A-Z][A-Z0-9_]+)", message):
         found.append(Declaration([m.group(3)], ("value", m.group(1), m.group(2)), where))

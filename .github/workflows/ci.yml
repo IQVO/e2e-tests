@@ -5,6 +5,13 @@ on:
   pull_request:
     branches: [main, develop]
   workflow_dispatch: {}
+  # Daily: the harness-env and coverage sensors read the SIBLINGS' develop, which
+  # moves without any e2e-tests commit. Without this they only ran on e2e-tests
+  # pushes, and a sibling making a variable mandatory (exception-management's
+  # ASRS_CONTROL_EXCEPTIONS_CONSUMER_GROUP, 2026-12-13) surfaced two days later as
+  # a red weekly E2E Behaviour run instead of a red sensor the next morning.
+  schedule:
+    - cron: "30 5 * * *"
 
 permissions:
   contents: read
@@ -71,6 +78,9 @@ jobs:
   seed-products-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -124,6 +134,16 @@ jobs:
           done
       - name: Coverage inventory matches the deployment registry and every cmd/ runtime
         run: python3 scripts/check-coverage-manifest.py
+      - name: Open or refresh the harness:red issue when the daily sibling sensors fail
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/harness/red_issue.py sibling-sensors "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+      - name: Close the harness:red issue when the daily sibling sensors recover
+        if: success() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/harness/red_issue.py sibling-sensors --close
 
   scripts-sanity:
     runs-on: ubuntu-latest

@@ -372,10 +372,13 @@ up_nip() {
   wait_for_http "${NIP_BASE_URL}/healthz"
 }
 
-# exception-management: cmd/api, migrations embedded. ELEVEN mandatory fact
+# exception-management: cmd/api, migrations embedded. TWELVE mandatory fact
 # consumer groups (fulfillment, work planning, network fulfillment, order
 # correlation, inventory, held stock, returns, carton discrepancy, yard
-# management, dock scheduling, outbound shipping), all per-run. The held-stock
+# management, dock scheduling, outbound shipping, asrs control), all per-run.
+# asrs-control is not started here: that consumer holds its group join until
+# its topic exists (topic wait, the service's ADR 0021) and never touches
+# /readyz, so only the group id matters for boot. The held-stock
 # group reads the SAME topic as the inventory group under its own offsets (its
 # ADR 0012). SLA_SWEEP_INTERVAL stays at its 1m default (escalation is not
 # under test). Started LAST: it watches facts from nearly every other context.
@@ -397,6 +400,7 @@ up_exceptions() {
     YARD_MANAGEMENT_EXCEPTIONS_CONSUMER_GROUP="${EXCEPTIONS_YARD_MANAGEMENT_CONSUMER_GROUP}" \
     DOCK_SCHEDULING_EXCEPTIONS_CONSUMER_GROUP="${EXCEPTIONS_DOCK_SCHEDULING_CONSUMER_GROUP}" \
     OUTBOUND_SHIPPING_EXCEPTIONS_CONSUMER_GROUP="${EXCEPTIONS_OUTBOUND_SHIPPING_CONSUMER_GROUP}" \
+    ASRS_CONTROL_EXCEPTIONS_CONSUMER_GROUP="${EXCEPTIONS_ASRS_CONTROL_CONSUMER_GROUP}" \
     OUTBOX_RELAY_INTERVAL="500ms" \
     SHUTDOWN_DRAIN_DELAY=0 \
     LOG_LEVEL=info

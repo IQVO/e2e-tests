@@ -253,6 +253,22 @@ func wire() error {
 }'''))
         self.assertEqual([(d.names, d.condition) for d in got], [(["PACK_LEVEL_CONSUMER_GROUP"], ("set", "KAFKA_BROKERS"))])
 
+    def test_literal_required_when_another_variable_has_a_value(self):
+        # fulfillment-execution cmd/execution (2026-12-15): a mode-gated base URL and group,
+        # written as a literal and through fmt.Errorf. Read unconditionally they were false GAPs.
+        got = declarations(("cmd/execution/config_transport.go", '''const modeEnv = "MATERIAL_FLOW_CONTROL_MODE"
+
+func check(raw string) error {
+	if raw == "" {
+		return errors.New("MATERIAL_FLOW_CONTROL_BASE_URL is required when MATERIAL_FLOW_CONTROL_MODE=http")
+	}
+	return fmt.Errorf("%s is required when %s=http: a stable group id", "MATERIAL_FLOW_CONTROL_CONSUMER_GROUP", modeEnv)
+}'''))
+        self.assertEqual(sorted((d.names, d.condition) for d in got), [
+            (["MATERIAL_FLOW_CONTROL_BASE_URL"], ("value", "MATERIAL_FLOW_CONTROL_MODE", "http")),
+            (["MATERIAL_FLOW_CONTROL_CONSUMER_GROUP"], ("value", "MATERIAL_FLOW_CONTROL_MODE", "http")),
+        ])
+
     def test_requires_a_value_of_another_variable(self):
         got = declarations(("cmd/api/release_confirmation.go", '''const releaseConfirmationModeEnv = "RELEASE_CONFIRMATION_MODE"
 
