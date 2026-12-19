@@ -1,4 +1,4 @@
-Feature: Phase 5 part A - seller scorecard, labor standards per handling unit, FULL_CASE/CROSS_DOCK paths, pack-aware charge estimate
+Feature: Phase 5 part A - seller scorecard, labor standards per handling unit, FULL_CASE/CROSS_DOCK paths, the planner's workload forecast
   Live, black-box, REST-only scenarios through the Kong gateway of the kind cluster, one per
   Phase 5 capability. Every scenario creates its own data (run-scoped ids, valid GS1 check
   digits) so the suite re-runs cleanly; where a context owns shared reference data the limits
@@ -9,7 +9,7 @@ Feature: Phase 5 part A - seller scorecard, labor standards per handling unit, F
     NODE_TOPOLOGY_BASE_URL=$P/node-topology OFFER_AVAILABILITY_BASE_URL=$P/offer-availability \
     NODE_PERFORMANCE_BASE_URL=$P/node-performance PRODUCT_MASTER_BASE_URL=$P/product-master \
     LABOR_PERFORMANCE_BASE_URL=$P/labor-performance PROCESS_PATH_BASE_URL=$P/process-path-management \
-    WORK_PLANNING_BASE_URL=$P/wes-work-planning GODOG_TAGS=@phase5 \
+    WAREHOUSE_PLANNING_BASE_URL=$P/warehouse-planning GODOG_TAGS=@phase5 \
       go test -count=1 -v -run TestMain -timeout 15m .
 
   1. SELLER SCORECARD (seller-inbound, GET /sellers/{id}/scorecard). The flow is the seller_inbound
@@ -138,24 +138,28 @@ Feature: Phase 5 part A - seller scorecard, labor standards per handling unit, F
     And defining path "E2E-BAD-<run>" like FULL_CASE but with intake "NOPE" is refused with 422 problem "invalid-intake"
     And process path "E2E-BAD-<run>" does not exist
 
-  # 4. PACK-AWARE CHARGE ESTIMATE (wes-work-planning, POST /paths/{pathId}/charge with sku + pickUnit, ADR 0045).
-  #    A CPT bucket stays in EACHES; with a sku the response adds handles (cases for pickUnit CASE), cubeMm3 and weightG
-  #    from the pack levels product-master declared (wes-work-planning keeps a local copy fed over Kafka, so the scenario
-  #    polls the estimate until it is there: the service answers 422 no-active-case-level until then). A plain bucket is
-  #    unchanged. NOTE: apis/openapi.yaml of wes-work-planning does not document sku / pickUnit / handles / cubeMm3 /
-  #    weightG on CPTBucket yet (ADR 0045 and the DTOs do), so the contract asserted here is the ADR's.
-  #    SHARED STATE: POST /paths/{pathId}/charge REPLACES the forecast of a path, so the scenario uses a run-scoped path id
-  #    that resolves to the pick family by matchPrefix ("pick-e2e-p5-<run>") and never touches a seeded path's forecast.
+  # 4. THE PLANNER'S WORKLOAD FORECAST (warehouse-planning, PUT/GET /workload-forecasts/{site_id}/{path_id}, its ADR 0023).
+  #    wes-work-planning ADR 0049 moved the charge forecast here and its stage E (2026-11-21) removed
+  #    POST /paths/{pathId}/charge, whose pack-aware estimate (handles / cubeMm3 / weightG per bucket) went with it:
+  #    a bucket is a cpt and a whole quantity of units. The receipt contract is the spec's: 201 at version 1 for a
+  #    first receipt, 200 with version and received_at unchanged for the identical buckets (nothing is written),
+  #    200 at version + 1 for changed buckets, the path answered in its canonical upper-case form, and the documented
+  #    refusals (422 no-forecast-buckets / missing-cpt / missing-bucket-quantity / negative-bucket-quantity,
+  #    400 malformed-cpt) storing nothing.
+  #    SHARED STATE: one forecast per (site, path), replaced as a whole by every receipt, so the scenario uses a
+  #    run-scoped site and path and never touches a seeded path's forecast.
 
-  @e2e @phase5 @pack-aware-estimate
-  Scenario: Pack-aware charge estimate: 36 eaches of a 12-per-case SKU are 3 case handles with the case cube and weight, 36 as eaches, a plain bucket unchanged
-    Given wes-work-planning and product-master are healthy
-    And SKU "SKU-P5-EST-<run>" declares an EACH of 100x80x60 mm and 300 g and a CASE of 12 eaches of 400x300x200 mm and 6500 g in product-master
-    When wes-work-planning eventually accepts the charge forecast of path "pick-e2e-p5-<run>" with four buckets of 36 eaches: SKU as CASE, SKU as EACH, SKU without pickUnit and a plain one
-    Then the CASE bucket is still 36 eaches and stands for 3 handles, 72000000 mm3 and 19500 g
-    And the EACH bucket is still 36 eaches and stands for 36 handles, 17280000 mm3 and 10800 g
-    And the bucket with a SKU and no pickUnit is the EACH estimate
-    And the plain bucket without a SKU is 36 eaches with no handles, no cube and no weight
-    And the forecast total is 144 eaches
-    And a CASE bucket for a SKU with no CASE level is refused with 422 problem "no-active-case-level"
-    And a bucket with pickUnit "BOX" is refused with 400 problem "unknown-pick-unit"
+  @e2e @phase5 @workload-forecast
+  Scenario: Workload forecast: a first receipt is version 1, the same buckets again write nothing, changed buckets move the version, and a malformed forecast is refused with its documented problem
+    Given warehouse-planning is healthy
+    When warehouse-planning receives the workload forecast of path "pick-e2e-p5-<run>" at site "site-e2e-p5-<run>" with two CPT buckets of 36 and 12 units
+    Then the receipt is 201 at version 1 with a total of 48 units and the path in its canonical upper-case form
+    And the same buckets received again are 200 at version 1 with the same received_at
+    And one bucket of 48 units received is 200 at version 2
+    And the forecast of path "pick-e2e-p5-absent-<run>" at that site is 404 problem "workload-forecast-not-found"
+    And a forecast with no buckets is refused with 422 problem "no-forecast-buckets"
+    And a bucket without a cpt is refused with 422 problem "missing-cpt"
+    And a bucket without a quantity is refused with 422 problem "missing-bucket-quantity"
+    And a bucket with a negative quantity is refused with 422 problem "negative-bucket-quantity"
+    And a bucket whose cpt is not an RFC 3339 timestamp is refused with 400 problem "malformed-cpt"
+    And the stored forecast of the path has one bucket of 48 units at version 2: the refusals stored nothing

@@ -159,8 +159,10 @@ up_returns() {
 # inventory-storage: DATABASE_URL, KAFKA_BROKERS, LOCATION_LOOKUP_MODE
 # (kafka|http; permissive and unset were removed) and FIVE mandatory
 # consumer groups (transfer allocation, product master, inbound receipt,
-# return line, task completed). FACILITY_LAYOUT_BASE_URL is only read in
-# http mode; it is exported so one word flips the rollback.
+# return line, task completed), plus the slot-plan group, which the service
+# defaults to a FIXED id (inventory-storage-slot-plan) that would join the live
+# cluster's group -- always set it per-run. FACILITY_LAYOUT_BASE_URL is only read
+# in http mode; it is exported so one word flips the rollback.
 up_inventory() {
   log "starting inventory-storage on ${INVENTORY_BASE_URL}"
   start_service inventory "${BIN_DIR}/inventory" \
@@ -178,6 +180,7 @@ up_inventory() {
     TASK_COMPLETED_CONSUMER_GROUP="${INVENTORY_TASK_COMPLETED_CONSUMER_GROUP}" \
     TRANSFER_ALLOCATION_CONSUMER_MODE=kafka \
     TRANSFER_ALLOCATION_CONSUMER_GROUP="${INVENTORY_TRANSFER_CONSUMER_GROUP}" \
+    SLOT_PLAN_CONSUMER_GROUP="${INVENTORY_SLOT_PLAN_CONSUMER_GROUP}" \
     LOG_LEVEL=info
   wait_for_http "${INVENTORY_BASE_URL}/healthz"
 }
@@ -211,7 +214,9 @@ up_wes() {
 # set to the repo root for that relative path to resolve. Its pack-view group
 # must differ from its classification group (both read
 # warehouse.product-master.events); INVENTORY_STORAGE_BASE_URL is mandatory
-# (a BREAK_CASE task completes through inventory-storage).
+# (a BREAK_CASE task completes through inventory-storage). CLAIM_REQUIRES_CHECKIN
+# runs the suite under the production rule (ADR 0071): work is claimed only at
+# a checked-in station, so every scenario that claims checks its station in.
 up_execution() {
   log "starting fulfillment-execution on ${FULFILLMENT_BASE_URL}"
   start_service_in execution "${FULFILLMENT_REPO}" "${BIN_DIR}/execution" \
@@ -219,6 +224,7 @@ up_execution() {
     DATABASE_URL="${FULFILLMENT_DB_URL}" \
     PGPASSWORD="fulfillment" \
     EVENT_PUBLISHER=kafka \
+    CLAIM_REQUIRES_CHECKIN=true \
     KAFKA_BROKERS="${KAFKA_BROKERS}" \
     WORK_RELEASED_CONSUMER_GROUP="${FULFILLMENT_CONSUMER_GROUP}" \
     PRODUCT_CLASSIFICATION_MODE=kafka \
@@ -292,6 +298,10 @@ up_order() {
 # network. NETWORK_MODE stays at its default (stub): the harness must never
 # need real network credentials. Inbound demand arrives ONLY via
 # NETWORK_SEED_FILE; PRODUCT_TRANSLATION_FILE is the ACL dictionary.
+# KAFKA_BROKERS is mandatory at boot (the real-wiring rule: events leave through
+# the transactional outbox and its relay even in stub mode, and the
+# capability-offer caches are always-on consumers); unset, the service exits
+# before binding.
 up_network() {
   log "starting network-fulfillment on ${NETWORK_BASE_URL}"
   start_service network "${BIN_DIR}/network" \
@@ -299,6 +309,7 @@ up_network() {
     DATABASE_URL="${NETWORK_DB_URL}" \
     PGPASSWORD="network" \
     MIGRATIONS_PATH="${NETWORK_REPO}/migrations" \
+    KAFKA_BROKERS="${KAFKA_BROKERS}" \
     ORDER_MANAGEMENT_URL="${ORDER_BASE_URL}" \
     PRODUCT_TRANSLATION_FILE="${NETWORK_PRODUCT_TRANSLATION_FILE}" \
     NETWORK_SEED_FILE="${NETWORK_SEED_FILE}" \
@@ -310,8 +321,8 @@ up_network() {
 
 # warehouse-planning: producer of CapacityPlanPublished. Every consumer group
 # is mandatory (labor capacity, storage capacity, order demand, dock
-# appointment, observed capacity, labour standards) plus the one DEMAND_SITE_ID the consumed
-# orders and task completions are attributed to.
+# appointment, observed capacity, labour standards, process flows) plus the one
+# DEMAND_SITE_ID the consumed orders and task completions are attributed to.
 up_planning() {
   log "starting warehouse-planning on ${WAREHOUSE_PLANNING_BASE_URL}"
   start_service planning "${BIN_DIR}/planning" \
@@ -327,6 +338,7 @@ up_planning() {
     DOCK_APPOINTMENT_CONSUMER_GROUP="${WAREHOUSE_PLANNING_DOCK_APPOINTMENT_CONSUMER_GROUP}" \
     OBSERVED_CAPACITY_CONSUMER_GROUP="${WAREHOUSE_PLANNING_OBSERVED_CAPACITY_CONSUMER_GROUP}" \
     LABOR_STANDARD_CONSUMER_GROUP="${WAREHOUSE_PLANNING_LABOR_STANDARD_CONSUMER_GROUP}" \
+    PROCESS_FLOW_CONSUMER_GROUP="${WAREHOUSE_PLANNING_PROCESS_FLOW_CONSUMER_GROUP}" \
     DEMAND_SITE_ID="${WAREHOUSE_PLANNING_DEMAND_SITE_ID}" \
     OUTBOX_RELAY_INTERVAL="500ms" \
     LOG_LEVEL=info
@@ -360,12 +372,16 @@ up_nip() {
   wait_for_http "${NIP_BASE_URL}/healthz"
 }
 
-# exception-management: cmd/api, migrations embedded. TEN mandatory fact
+# exception-management: cmd/api, migrations embedded. TWELVE mandatory fact
 # consumer groups (fulfillment, work planning, network fulfillment, order
-# correlation, inventory, returns, carton discrepancy, yard management, dock
-# scheduling, outbound shipping), all per-run. SLA_SWEEP_INTERVAL stays at its
-# 1m default (escalation is not under test). Started LAST: it watches facts
-# from nearly every other context.
+# correlation, inventory, held stock, returns, carton discrepancy, yard
+# management, dock scheduling, outbound shipping, asrs control), all per-run.
+# asrs-control is not started here: that consumer holds its group join until
+# its topic exists (topic wait, the service's ADR 0021) and never touches
+# /readyz, so only the group id matters for boot. The held-stock
+# group reads the SAME topic as the inventory group under its own offsets (its
+# ADR 0012). SLA_SWEEP_INTERVAL stays at its 1m default (escalation is not
+# under test). Started LAST: it watches facts from nearly every other context.
 up_exceptions() {
   log "starting exception-management on ${EXCEPTIONS_BASE_URL}"
   start_service exceptions "${BIN_DIR}/exceptions" \
@@ -378,11 +394,13 @@ up_exceptions() {
     NETWORK_FULFILLMENT_EXCEPTIONS_CONSUMER_GROUP="${EXCEPTIONS_NETWORK_FULFILLMENT_CONSUMER_GROUP}" \
     ORDER_CORRELATION_CONSUMER_GROUP="${EXCEPTIONS_ORDER_CORRELATION_CONSUMER_GROUP}" \
     INVENTORY_EXCEPTIONS_CONSUMER_GROUP="${EXCEPTIONS_INVENTORY_CONSUMER_GROUP}" \
+    HELD_STOCK_EXCEPTIONS_CONSUMER_GROUP="${EXCEPTIONS_HELD_STOCK_CONSUMER_GROUP}" \
     RETURNS_EXCEPTIONS_CONSUMER_GROUP="${EXCEPTIONS_RETURNS_CONSUMER_GROUP}" \
     CARTON_DISCREPANCY_CONSUMER_GROUP="${EXCEPTIONS_CARTON_DISCREPANCY_CONSUMER_GROUP}" \
     YARD_MANAGEMENT_EXCEPTIONS_CONSUMER_GROUP="${EXCEPTIONS_YARD_MANAGEMENT_CONSUMER_GROUP}" \
     DOCK_SCHEDULING_EXCEPTIONS_CONSUMER_GROUP="${EXCEPTIONS_DOCK_SCHEDULING_CONSUMER_GROUP}" \
     OUTBOUND_SHIPPING_EXCEPTIONS_CONSUMER_GROUP="${EXCEPTIONS_OUTBOUND_SHIPPING_CONSUMER_GROUP}" \
+    ASRS_CONTROL_EXCEPTIONS_CONSUMER_GROUP="${EXCEPTIONS_ASRS_CONTROL_CONSUMER_GROUP}" \
     OUTBOX_RELAY_INTERVAL="500ms" \
     SHUTDOWN_DRAIN_DELAY=0 \
     LOG_LEVEL=info

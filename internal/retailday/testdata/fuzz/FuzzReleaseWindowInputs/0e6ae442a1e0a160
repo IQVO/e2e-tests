@@ -1,0 +1,5 @@
+go test fuzz v1
+string("00:0A")
+string("")
+int64(30)
+int64(47)

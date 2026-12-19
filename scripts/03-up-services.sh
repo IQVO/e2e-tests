@@ -122,10 +122,12 @@
 #                           order-management over HTTP (POST /orders with
 #                           releaseOnAllocation=false, a HELD order) to ask
 #                           feasibility, then POST /orders/{id}/releases on
-#                           acceptance. No Kafka publisher of its own in
-#                           this harness (NETWORK_MODE=stub, no
-#                           EVENT_PUBLISHER); its inbound demand is a
-#                           poller reading a seeded stub file, never HTTP.
+#                           acceptance. NETWORK_MODE=stub, so it never dials
+#                           the network; KAFKA_BROKERS is still mandatory at
+#                           its boot (its outbox relay and the always-on
+#                           capability-offer caches), and its inbound demand
+#                           is a poller reading a seeded stub file, never
+#                           HTTP.
 #  10. warehouse-planning  — producer of CapacityPlanPublished (its own REST
 #                           API creates + publishes the plans; the outbox
 #                           relay publishes to Kafka). No deps on the
@@ -143,13 +145,15 @@
 #                           0001/0002): one case per consumed exception
 #                           fact, the operator lifecycle (triage, assign,
 #                           resolve) and declarative auto-resolve
-#                           (ExceptionPolicyDeclared rules). Six fact
+#                           (ExceptionPolicyDeclared rules). Eleven fact
 #                           consumers (fulfillment, work-planning, network-
-#                           fulfillment, order correlation, inventory,
-#                           returns), each with its own per-run group; it
-#                           calls no sibling over REST. Started LAST: it
-#                           watches facts from nearly every other context,
-#                           and every topic it reads exists by then.
+#                           fulfillment, order correlation, inventory, held
+#                           stock, returns, carton discrepancy, yard,
+#                           dock, outbound-shipping), each with its own
+#                           per-run group; it calls no sibling over REST.
+#                           Started LAST: it watches facts from nearly every
+#                           other context, and every topic it reads exists
+#                           by then.
 #  13. dock-scheduling    — the WMS-tier door calendar (appointments, closures;
 #                           its ADR 0001/0002). Four event-fed consumers, each
 #                           with its own per-run group: yard-management's facts
@@ -262,10 +266,14 @@ log "starting wes-work-planning MCP server on :${WES_MCP_PORT}"
 # PRODUCT_CLASSIFICATION_MODE=kafka here makes the MCP server READ the
 # product_classification_copy table cmd/wes maintains (it never consumes
 # itself, so it needs no consumer group); "http" would fail its boot.
+# KAFKA_BROKERS is mandatory at its boot (ADR-0044): release_next_work
+# writes the outbox cmd/wes's relay drains, and the config check fails
+# fast without a broker list.
 start_service wes-mcp "${BIN_DIR}/wes-mcp" \
   MCP_ADDR=":${WES_MCP_PORT}" \
   DATABASE_URL="${WES_DB_URL}" \
   PGPASSWORD="wes" \
+  KAFKA_BROKERS="${KAFKA_BROKERS}" \
   PRODUCT_CLASSIFICATION_MODE=kafka \
   LOG_LEVEL=info
 wait_for_tcp localhost "${WES_MCP_PORT}"
@@ -273,19 +281,27 @@ wait_for_tcp localhost "${WES_MCP_PORT}"
 log "starting fulfillment-execution MCP server on :${FULFILLMENT_MCP_PORT}"
 # Same relative-migrations-path quirk as cmd/execution (see
 # 03-up-services.sh above): must launch with CWD set to the repo root.
+# KAFKA_BROKERS is mandatory at its boot: complete_task publishes through
+# the outbox cmd/execution's relay drains, and the config check fails fast
+# without a broker list.
 start_service_in execution-mcp "${FULFILLMENT_REPO}" "${BIN_DIR}/execution-mcp" \
   MCP_ADDR=":${FULFILLMENT_MCP_PORT}" \
   DATABASE_URL="${FULFILLMENT_DB_URL}" \
   PGPASSWORD="fulfillment" \
+  KAFKA_BROKERS="${KAFKA_BROKERS}" \
   LOG_LEVEL=info
 wait_for_tcp localhost "${FULFILLMENT_MCP_PORT}"
 
 log "starting workforce-management MCP server on :${WORKFORCE_MCP_PORT}"
+# KAFKA_BROKERS is mandatory at its boot (ADR-0038): its tools validate path
+# ids against the process-path catalogue replayed from Kafka, and assign_labor
+# writes the outbox cmd/workforce's relay drains.
 start_service workforce-mcp "${BIN_DIR}/workforce-mcp" \
   MCP_ADDR=":${WORKFORCE_MCP_PORT}" \
   DATABASE_URL="${WORKFORCE_DB_URL}" \
   PGPASSWORD="workforce" \
   MIGRATIONS_PATH="${WORKFORCE_REPO}/migrations" \
+  KAFKA_BROKERS="${KAFKA_BROKERS}" \
   PATH_CATALOGUE_FILE="${PATH_CATALOGUE_FILE}" \
   LOG_LEVEL=info
 wait_for_tcp localhost "${WORKFORCE_MCP_PORT}"

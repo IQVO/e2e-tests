@@ -15,8 +15,9 @@
 # check-all — see the `up`/`run`/`down` targets for that local workflow.
 
 GO ?= go
+FUZZTIME ?= 10s
 
-.PHONY: help fmt fmt-check vet test-compile scripts-sanity compose-config check check-all up run soak warehouse-day seed-products seed-inventory seed-tests provision-storefront provision-storefront-dry-run provision-storefront-verify retail-day retail-day-preflight down
+.PHONY: help fmt fmt-check vet test-compile scripts-sanity compose-config check check-all up run soak warehouse-day seed-products seed-inventory seed-tests provision-storefront provision-storefront-dry-run provision-storefront-verify retail-day retail-day-preflight week week-dry-run required-env-test required-env coverage-manifest-test coverage-manifest down prop fuzz-smoke
 
 help:
 	@echo "e2e-tests — local quality gate (targets mirror .github/workflows/ci.yml)"
@@ -29,7 +30,9 @@ help:
 	@echo "  scripts-sanity  bash -n every scripts/*.sh (shell syntax check)"
 	@echo "  compose-config  docker compose -f docker-compose.yml config"
 	@echo ""
-	@echo "  check           FAST bundle: fmt-check vet test-compile scripts-sanity compose-config"
+	@echo "  check           FAST bundle: fmt-check vet test-compile scripts-sanity compose-config required-env-test coverage-manifest-test"
+	@echo "  prop            property tests (rapid) at 1000 checks per property"
+	@echo "  fuzz-smoke      every Fuzz* target for $(FUZZTIME) each (CI prop-fuzz job; not in check)"
 	@echo "  check-all       alias for check — this repo has no local unit-test layer beyond compile-check"
 	@echo ""
 	@echo "  Full black-box suite against a live fleet (see README.md):"
@@ -41,11 +44,23 @@ help:
 	@echo "  seed-inventory  scripts/09-seed-inventory.sh — stock the pilot sites with >= 100,000 units of the registered products (bins + stow), verified"
 	@echo "  seed-tests      go test the seeders (seed-products, seed-inventory, seed-storefront) against their contract fakes + the warehouse-day site guard, offline"
 	@echo ""
+	@echo "  Harness-env sensor (scripts/check-required-env.py):"
+	@echo "  required-env-test  unit-test the sensor offline (no sibling checkout needed)"
+	@echo "  required-env       fail when a binary the harness starts requires a variable env.sh never sets;"
+	@echo "                    reads the siblings at REQUIRED_ENV_REF (default origin/develop -- fetch them first)"
+	@echo ""
+	@echo "  Coverage-inventory sensor (scripts/check-coverage-manifest.py):"
+	@echo "  coverage-manifest-test  unit-test the sensor offline (synthetic git trees)"
+	@echo "  coverage-manifest       fail when coverage.yaml disagrees with warehouse-infra's application registry"
+	@echo "                          or any repo's cmd/ runtimes at origin/develop (siblings under REPOS_ROOT; fetch them first)"
+	@echo ""
 	@echo "  Storefront (kind cluster via Kong; see docs/storefront-provisioning.md):"
 	@echo "  provision-storefront          WRITES: network seed + dictionary check + cmd/seed-storefront, verified; a rerun writes nothing"
 	@echo "  provision-storefront-dry-run  the same checks and plans, nothing written"
 	@echo "  provision-storefront-verify   read-only: network verify, dictionary check, purchasable/quote/search verify"
 	@echo "  retail-day-preflight          read-only: cluster gate + REST checks + Kafka dead-letter snapshot for the three-tier run (docs/adr/0001-retail-day.md)"
+	@echo "  week-dry-run                  prints the simulated week's plan (cmd/week); touches nothing"
+	@echo "  week                          WRITES: 7 days of warehouse-day + retail-day at weekday volumes; WEEK_ARGS=\"-days 3 -legs warehouse\" (needs the Kafka port-forward of retail-day)"
 	@echo "  retail-day                    WRITES: the three-tier day (shoppers -> floor -> dock -> network -> doorstep), judged; RETAIL_DAY_ARGS=\"-start-now\" (needs a Kafka port-forward: docs/retail-day-journey.md)"
 	@echo "  down            scripts/05-down-services.sh — stops only what 'make up' started"
 
@@ -78,11 +93,24 @@ compose-config:
 	docker compose -f docker-compose.yml config
 
 # The fast self-correction loop: run this after every change, before committing.
-check: fmt-check vet test-compile scripts-sanity compose-config
+# required-env-test and coverage-manifest-test are offline (synthetic sources /
+# git trees); the audits against the real siblings are `make required-env` and
+# `make coverage-manifest`, and CI's seed-products-tests job.
+check: fmt-check vet test-compile scripts-sanity compose-config required-env-test coverage-manifest-test
 
 # No separate deeper local gate here (no DB/broker-backed unit tests, and
 # the full godog suite needs the whole fleet up — see 'make run').
 check-all: check
+
+# --- property-based and fuzz tests (fleet rule property-and-fuzz-testing) ---
+# Property tests use pgregory.net/rapid; fuzz tests are native Go `Fuzz*`. Both already run under the
+# plain `go test ./internal/... ./cmd/...` of CI (rapid at 100 checks, fuzz on the committed seed corpus);
+# these two targets only turn the volume up. Not part of `check`: they take minutes.
+prop: ## property tests at 1000 checks per property (only the packages that import rapid)
+	GO=$(GO) ./scripts/prop.sh 1000
+
+fuzz-smoke: ## every Fuzz* target for $(FUZZTIME) each (the CI prop-fuzz job and the nightly run this)
+	GO=$(GO) ./scripts/fuzz-smoke.sh $(FUZZTIME)
 
 up:
 	bash scripts/02-up-infra.sh
@@ -121,13 +149,54 @@ retail-day-preflight:
 retail-day:
 	bash scripts/11-run-retail-day.sh $(RETAIL_DAY_ARGS)
 
+# The simulated week (cmd/week): seven back-to-back days, each a warehouse-day (SIM1) and a retail-day
+# (storefront -> network -> AUS3 floor), at the volume of its weekday. WEEK_ARGS="-days 3 -legs warehouse".
+week-dry-run:
+	$(GO) run ./cmd/week -dry-run $(WEEK_ARGS)
+
+week:
+	$(GO) run ./cmd/week $(WEEK_ARGS)
+
 # Offline tests of the seeders (contract fakes; no cluster) and of warehouse-day's site guard
 # and order body (httptest fakes), as in CI's seed-products-tests job.
 seed-tests:
-	$(GO) test ./cmd/seed-products/... ./cmd/seed-inventory/... ./cmd/seed-storefront/... ./cmd/warehouse-day/... ./cmd/retail-day/... ./internal/...
+	$(GO) test ./cmd/seed-products/... ./cmd/seed-inventory/... ./cmd/seed-storefront/... ./cmd/warehouse-day/... ./cmd/retail-day/... ./cmd/week/... ./internal/...
+
+# --- harness-env sensor (scripts/check-required-env.py) --------------------
+# Every binary scripts/services.sh and scripts/03-up-services.sh start must declare
+# no required environment variable that env.sh never sets (the 2026-11-30 weekly
+# run died at boot on HELD_STOCK_EXCEPTIONS_CONSUMER_GROUP and
+# PROCESS_FLOW_CONSUMER_GROUP). The declarations live in the sibling services, so
+# the audit reads them at REQUIRED_ENV_REF -- origin/develop, the refs the weekly
+# E2E Behaviour run builds: `git fetch origin` in every sibling first (CI clones
+# them). The registry (binaries, repos, env) comes from the harness's own files.
+.PHONY: required-env-test required-env
+required-env-test: ## unit-test the harness-env sensor offline (synthetic sources only)
+	python3 scripts/test_check_required_env.py
+
+required-env: ## audit env.sh + scripts/services.sh against the siblings at REQUIRED_ENV_REF
+	python3 scripts/check-required-env.py --ref $(REQUIRED_ENV_REF)
+
+REQUIRED_ENV_REF ?= origin/develop
 
 down:
 	bash scripts/05-down-services.sh
+
+# --- coverage-inventory sensor (scripts/check-coverage-manifest.py) -----------
+# coverage.yaml declares every deployed surface of the fleet. The deployed truth is
+# warehouse-infra's application registry (terraform/apps.yaml) plus each repo's own
+# committed cmd/ tree at origin/develop, so fetch the siblings first; the registry
+# needs every application, the console and warehouse-infra
+# (`python3 scripts/check-coverage-manifest.py --list-repos`). The 2026-12-05 audit
+# found 184 stale rows this way (15 undeployed components missing, every cmd/a2a unlisted).
+.PHONY: coverage-manifest-test coverage-manifest
+coverage-manifest-test: ## unit-test the coverage-inventory sensor offline (synthetic git trees)
+	python3 scripts/check_coverage_manifest_test.py
+
+coverage-manifest: ## fail when coverage.yaml disagrees with the registry or any cmd/ runtime
+	python3 scripts/check-coverage-manifest.py --repos-root $(REPOS_ROOT)
+
+REPOS_ROOT ?= $(abspath ..)
 
 # --- agent harness (harness-template v3) -----------------------------------
 .PHONY: check-fast guide-lint harness-test

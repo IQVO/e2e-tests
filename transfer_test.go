@@ -313,10 +313,19 @@ func (w *world) injectSiteDemandAt(site string, units int, sku string, hours int
 }
 
 // planningPublishesCapacityPlan drives the REAL warehouse-planning: it
-// registers a one-step path, registers a LOCATION constraint of ratePerHour
-// ORDER/hour for the site over the window, creates a capacity plan scoped
-// to the site (site_id is mandatory, ADR 0012) and publishes it, so its
+// registers a LOCATION constraint of ratePerHour ORDER/hour for the site over
+// the window, creates a capacity plan scoped to the site (site_id is
+// mandatory, ADR 0012) on the transfer process flow, and publishes it, so its
 // outbox relay emits CapacityPlanPublished onto Kafka for NIP to ingest.
+//
+// ADR-0025 stage 3: warehouse-planning declares no paths itself (POST
+// /process-paths is gone: a 405) and, decision 4, a process flow of
+// process-path-management IS the planner's process path, under the flow's id,
+// learned from the flow events over Kafka. So the harness first defines a
+// one-stage flow on the catalogue's PICK path (the producer's idempotent
+// PUT /process-flows/{id}: 201 then 200) and waits until the planner resolves
+// the flow before it plans on it (run 46979025458: the flow was applied, but
+// a lookup by the catalogue path id "PICK" stays a 404).
 func (w *world) planningPublishesCapacityPlan(site string, ratePerHour, hours int) error {
 	site = w.rs(site)
 	// ONE clock reading, so the window is exactly hours+1 long and the plan's
@@ -324,13 +333,28 @@ func (w *world) planningPublishesCapacityPlan(site string, ratePerHour, hours in
 	now := time.Now().UTC()
 	start := now.Add(-1 * time.Hour).Truncate(time.Second)
 	end := now.Add(time.Duration(hours) * time.Hour).Truncate(time.Second)
-	const pathID = "e2e-transfer-path"
+	const pathID = "e2e-transfer-flow" // the flow's id: to the planner, the flow is the path
 
-	if err := w.expectOK2xx(w.doJSON(http.MethodPost, warehousePlanningBaseURL+"/process-paths", map[string]any{
-		"id": pathID, "name": "E2E inter-warehouse transfer path", "steps": []string{"PICK"},
+	if err := w.expectOK2xx(w.doJSON(http.MethodPut, processPathBaseURL+"/process-flows/"+pathID, map[string]any{
+		"name":   "E2E inter-warehouse transfer flow",
+		"stages": []map[string]any{{"pathId": "PICK", "processType": "PICK"}},
 	})); err != nil {
-		return fmt.Errorf("register process path: %w", err)
+		return fmt.Errorf("define the transfer process flow: %w", err)
 	}
+	// the flow event reaches warehouse-planning's consumer over Kafka: poll its
+	// own view of the path (200 once a flow covers it, 404 until then)
+	if err := eventually(func() error {
+		if err := w.doJSON(http.MethodGet, warehousePlanningBaseURL+"/process-paths/"+pathID, nil); err != nil {
+			return err
+		}
+		if w.last.status != http.StatusOK {
+			return fmt.Errorf("warehouse-planning resolves path %q: got %d (body: %s)", pathID, w.last.status, w.last.body)
+		}
+		return nil
+	}); err != nil {
+		return fmt.Errorf("warehouse-planning to learn path %q from the flow: %w", pathID, err)
+	}
+
 	if err := w.expectOK2xx(w.doJSON(http.MethodPost, warehousePlanningBaseURL+"/process-capacities", map[string]any{
 		"process_type": "PICK", "location": site,
 		"window_start": start.Format(time.RFC3339), "window_end": end.Format(time.RFC3339),

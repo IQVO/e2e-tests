@@ -5,6 +5,13 @@ on:
   pull_request:
     branches: [main, develop]
   workflow_dispatch: {}
+  # Daily: the harness-env and coverage sensors read the SIBLINGS' develop, which
+  # moves without any e2e-tests commit. Without this they only ran on e2e-tests
+  # pushes, and a sibling making a variable mandatory (exception-management's
+  # ASRS_CONTROL_EXCEPTIONS_CONSUMER_GROUP, 2026-12-13) surfaced two days later as
+  # a red weekly E2E Behaviour run instead of a red sensor the next morning.
+  schedule:
+    - cron: "30 5 * * *"
 
 permissions:
   contents: read
@@ -25,7 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: python3 scripts/harness/guide_lint.py
       - run: python3 scripts/harness/repo_lint.py
       - run: python3 scripts/harness/test_hook.py
@@ -36,8 +43,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
 
@@ -70,22 +77,79 @@ jobs:
   # derivation rules of the fulfilment harvester. All offline.
   seed-products-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - run: go test ./cmd/seed-products/... ./cmd/seed-inventory/... ./cmd/seed-storefront/...
       # warehouse-day: the storefront-site guard and the POST /orders body; retail-day: the release window and the preflight (httptest fakes, offline).
       - run: go test ./cmd/warehouse-day/... ./cmd/retail-day/... ./internal/...
       - run: python3 scripts/test_harvest_fulfilment_products.py
+      # The harness-env sensor (scripts/check-required-env.py, unit-tested
+      # offline like the harvester above): every binary scripts/services.sh and
+      # scripts/03-up-services.sh start must declare no required environment
+      # variable env.sh never sets. The declarations live in the sibling
+      # services, so they are checked out at develop -- the refs the weekly
+      # E2E Behaviour run builds -- under REPOS_ROOT, the list of repos coming
+      # from the harness registry itself (scripts/01-build.sh + env.sh), never
+      # a copy. This is what would have caught HELD_STOCK_EXCEPTIONS_CONSUMER_GROUP
+      # and PROCESS_FLOW_CONSUMER_GROUP before the 2026-11-30 weekly run.
+      - run: python3 scripts/test_check_required_env.py
+      - name: Check out every sibling service the harness starts (develop)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for repo in $(python3 scripts/check-required-env.py --list-repos); do
+            gh repo clone "IQVO/${repo}" "../${repo}" -- --quiet --depth 1 --branch develop
+          done
+      - name: Harness env covers every required variable of every started service
+        run: python3 scripts/check-required-env.py --ref HEAD
+      # The coverage-inventory sensor (scripts/check-coverage-manifest.py, unit-tested
+      # offline by `make check`): coverage.yaml must declare exactly the surfaces the
+      # deployment registry (warehouse-infra terraform/apps.yaml) deploys and list every
+      # cmd/ runtime of every application, at develop. The registry, the console (its
+      # lazy imports name the mfe owners) and every application are checked out the same
+      # way as the services above; the list comes from the sensor itself, never a copy.
+      - name: Check out the deployment registry and the console (develop)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for repo in warehouse-infra warehouse-console; do
+            [ -d "../${repo}" ] || gh repo clone "IQVO/${repo}" "../${repo}" -- --quiet --depth 1 --branch develop
+          done
+      - name: Check out every application of the registry (develop)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for repo in $(python3 scripts/check-coverage-manifest.py --list-repos); do
+            [ -d "../${repo}" ] || gh repo clone "IQVO/${repo}" "../${repo}" -- --quiet --depth 1 --branch develop
+          done
+      - name: Coverage inventory matches the deployment registry and every cmd/ runtime
+        run: python3 scripts/check-coverage-manifest.py
+      - name: Open or refresh the harness:red issue when the daily sibling sensors fail
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/harness/red_issue.py sibling-sensors "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+      - name: Close the harness:red issue when the daily sibling sensors recover
+        if: success() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/harness/red_issue.py sibling-sensors --close
 
   scripts-sanity:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Shell syntax check
         run: |
@@ -97,6 +161,30 @@ jobs:
 
       - name: docker-compose config validation
         run: docker compose -f docker-compose.yml config
+
+  # Property-based and fuzz tests (fleet rule property-and-fuzz-testing). The rapid properties and the fuzz
+  # seed corpora already run in seed-products-tests; this job turns the volume up (1000 checks, 10s per
+  # fuzz target). Offline: no fleet, no Docker. A crashing fuzz input is under testdata/fuzz/<Target>/:
+  # commit it as a regression seed in the PR that fixes the bug. The nightly run is fuzz-nightly.yml.
+  prop-fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Property tests (make prop)
+        run: make prop
+      - name: Fuzz smoke (make fuzz-smoke)
+        run: make fuzz-smoke
+      - name: Upload crashing fuzz inputs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: fuzz-crashers
+          path: "**/testdata/fuzz/**"
+          if-no-files-found: ignore
 
   # NOTE: this repo's e2e_test.go (the actual godog suite) is intentionally
   # NOT run here. It is a black-box harness that drives 11 already-running
@@ -111,3 +199,37 @@ jobs:
   # vet + gofmt here catch every regression that would break compilation;
   # the live run is the human/agent verification step before merge,
   # exactly as it was for e2s-tests' equivalent harness).
+
+  # ============================================================
+  # CLASSIFICATION: MERGE GATE (aggregate verdict)
+  # ============================================================
+  # One verdict over every job that guards a merge or a publish. The publish jobs depend on this
+  # job alone, so a new sensor is added to `needs` here once and the publish gate follows.
+  # A job that did not run by design (helm-lint, spec-breaking and trivy-scan are PR-only)
+  # counts as passed; a failed or cancelled one fails the gate with a line naming it. `if:
+  # always()` is what makes the gate report instead of being skipped when a sensor is red.
+  # The scheduled jobs (scheduled.yml) are not part of it: they report through `harness:red`.
+  ci-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: always()
+    needs:
+      - guide-lint
+      - build-and-vet
+      - seed-products-tests
+      - scripts-sanity
+      - prop-fuzz
+    steps:
+      - name: Every needed job passed or was skipped by design
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          bad=$(jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | "\(.key)=\(.value.result)"' <<<"$NEEDS")
+          if [ -n "$bad" ]; then
+            while IFS= read -r line; do
+              echo "::error::${line%%=*} finished ${line#*=}: open that job's log; this gate only aggregates."
+            done <<<"$bad"
+            exit 1
+          fi
+          echo "All needed jobs passed or were skipped by design."

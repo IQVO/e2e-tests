@@ -2,7 +2,7 @@ package main
 
 // Step definitions for features/phase5_a.feature: the Phase 5 part A scenarios
 // (seller scorecard, labor standards per handling unit, FULL_CASE / CROSS_DOCK
-// process paths, pack-aware charge estimate). Black-box and REST-only through
+// process paths, the planner's workload forecast). Black-box and REST-only through
 // Kong (http://localhost:8000/api/<context>). The seller scorecard scenarios reuse
 // the seller_inbound step definitions for the whole shipment flow.
 
@@ -20,7 +20,6 @@ import (
 var (
 	laborPerformanceBaseURL = envOrDefault("LABOR_PERFORMANCE_BASE_URL", "http://localhost:8000/api/labor-performance")
 	processPathMgmtBaseURL  = envOrDefault("PROCESS_PATH_BASE_URL", "http://localhost:8000/api/process-path-management")
-	workPlanningBaseURL     = envOrDefault("WORK_PLANNING_BASE_URL", "http://localhost:8000/api/wes-work-planning")
 )
 
 // ---------------------------------------------------------------------
@@ -192,7 +191,7 @@ func (w *world) p5ScorecardRefused(seller, window string, status int, slug strin
 // ---------------------------------------------------------------------
 
 func registerPhase5ASteps(sc *godog.ScenarioContext, w *world) {
-	registerPhase5AEstimateSteps(sc, w)
+	registerPhase5AForecastSteps(sc, w)
 	registerPhase5APathSteps(sc, w)
 	registerPhase5ALaborSteps(sc, w)
 	// 1. seller scorecard
@@ -708,183 +707,206 @@ func registerPhase5APathSteps(sc *godog.ScenarioContext, w *world) {
 }
 
 // ---------------------------------------------------------------------
-// 4. pack-aware charge estimate (wes-work-planning)
+// 4. the planner's workload forecast (warehouse-planning)
 // ---------------------------------------------------------------------
+//
+// wes-work-planning ADR 0049 handed the charge forecast to warehouse-planning
+// as the workload forecast (its ADR 0023: PUT /workload-forecasts/{site_id}/
+// {path_id}), and its stage E (2026-11-21) removed POST /paths/{pathId}/charge.
+// The pack-aware estimate the old route echoed (handles, cube, weight per
+// bucket) went with it: a bucket is a cpt and a whole quantity of units, and
+// the receipt contract is what is asserted below, straight from the spec.
+//
+// SHARED STATE: one forecast per (site, path), replaced as a whole by every
+// receipt, so the scenario uses a run-scoped site and path and never touches a
+// seeded path's forecast.
 
-type estimateState struct {
-	sku     string
-	pathID  string
-	buckets []map[string]any // response buckets in request order: CASE, EACH, no pickUnit, plain
-	total   float64
+type forecastState struct {
+	siteID  string
+	pathID  string // as sent; warehouse-planning stores and answers it in upper case
+	buckets []map[string]any
+	first   map[string]any // the 201 response, for the "nothing written" comparison
 }
 
-var p5Est *estimateState
+var p5Forecast *forecastState
 
-func (w *world) p5est() *estimateState {
-	if p5Est == nil {
-		p5Est = &estimateState{}
+func (w *world) p5forecast() *forecastState {
+	if p5Forecast == nil {
+		p5Forecast = &forecastState{}
 	}
-	return p5Est
+	return p5Forecast
 }
 
-func (w *world) p5EstimateHealthy() error {
-	for name, base := range map[string]string{"wes-work-planning": workPlanningBaseURL, "product-master": productMasterBaseURL} {
-		if err := w.doJSON(http.MethodGet, base+"/healthz", nil); err != nil {
-			return fmt.Errorf("%s not reachable: %w", name, err)
-		}
-		if w.last.status != http.StatusOK {
-			return fmt.Errorf("%s /healthz = %d (%s)", name, w.last.status, w.last.body)
-		}
+func (w *world) p5WarehousePlanningHealthy() error {
+	if err := w.doJSON(http.MethodGet, warehousePlanningBaseURL+"/healthz", nil); err != nil {
+		return err
 	}
-	return nil
-}
-
-func (w *world) p5SkuWithDims(sku string, eL, eW, eH, eG, perCase, cL, cW, cH, cG int) error {
-	sku = w.rs(sku)
-	st := w.p5est()
-	st.sku = sku
-	if err := w.registerProductInProductMaster(sku); err != nil {
-		return fmt.Errorf("register %s: %w", sku, err)
-	}
-	each, cs := w.siGtin("0"), w.siGtin("1")
-	if err := w.expectOK2xx(w.doJSON(http.MethodPut, fmt.Sprintf("%s/products/%s/pack-levels/EACH", productMasterBaseURL, sku),
-		map[string]any{"gtin": each, "isOrderable": true, "isDespatchUnit": false,
-			"dims": map[string]any{"lengthMm": eL, "widthMm": eW, "heightMm": eH, "weightG": eG}})); err != nil {
-		return fmt.Errorf("declare EACH %s: %w", each, err)
-	}
-	if err := w.expectOK2xx(w.doJSON(http.MethodPut, fmt.Sprintf("%s/products/%s/pack-levels/CASE", productMasterBaseURL, sku),
-		map[string]any{"gtin": cs, "childGtin": each, "qtyOfChild": perCase, "isOrderable": true, "isDespatchUnit": true,
-			"dims": map[string]any{"lengthMm": cL, "widthMm": cW, "heightMm": cH, "weightG": cG}})); err != nil {
-		return fmt.Errorf("declare CASE %s: %w", cs, err)
+	if w.last.status != http.StatusOK {
+		return fmt.Errorf("warehouse-planning /healthz = %d (%s)", w.last.status, w.last.body)
 	}
 	return nil
 }
 
-func (w *world) p5ChargeURL(pathID string) string {
-	return fmt.Sprintf("%s/paths/%s/charge", workPlanningBaseURL, pathID)
-}
-
-func (w *world) p5AcceptsForecast(pathID string) error {
-	st := w.p5est()
-	st.pathID = w.rs(pathID)
+// p5CPTBuckets builds quantity-only buckets on consecutive future hours.
+func p5CPTBuckets(quantities ...int) []map[string]any {
 	cpt := time.Now().UTC().Add(48 * time.Hour).Truncate(time.Hour)
-	at := func(h int) string { return cpt.Add(time.Duration(h) * time.Hour).Format(time.RFC3339) }
-	body := map[string]any{"buckets": []map[string]any{
-		{"cpt": at(0), "quantity": 36, "sku": st.sku, "pickUnit": "CASE"},
-		{"cpt": at(1), "quantity": 36, "sku": st.sku, "pickUnit": "EACH"},
-		{"cpt": at(2), "quantity": 36, "sku": st.sku},
-		{"cpt": at(3), "quantity": 36},
-	}}
-	err := siEventually(func() error {
-		if err := w.doJSON(http.MethodPost, w.p5ChargeURL(st.pathID), body); err != nil {
-			return err
-		}
-		if w.last.status == http.StatusCreated {
-			return nil
-		}
-		// Only "the pack copy has not arrived yet" is awaited.
-		return fmt.Errorf("charge forecast = %d (%s)", w.last.status, w.last.body)
-	})
-	if err != nil {
-		return err
+	out := make([]map[string]any, 0, len(quantities))
+	for i, q := range quantities {
+		out = append(out, map[string]any{"cpt": cpt.Add(time.Duration(i) * time.Hour).Format(time.RFC3339), "quantity": q})
 	}
+	return out
+}
+
+func (w *world) p5ForecastURL(siteID, pathID string) string {
+	return fmt.Sprintf("%s/workload-forecasts/%s/%s", warehousePlanningBaseURL, siteID, pathID)
+}
+
+func (w *world) p5ReceiveForecast(pathID, siteID string, q1, q2 int) error {
+	st := w.p5forecast()
+	st.siteID, st.pathID = w.rs(siteID), w.rs(pathID)
+	st.buckets = p5CPTBuckets(q1, q2)
+	return w.doJSON(http.MethodPut, w.p5ForecastURL(st.siteID, st.pathID), map[string]any{"buckets": st.buckets})
+}
+
+// p5ForecastReceipt asserts a response's status, version and total, that it is
+// the forecast of the ids sent (the path in its canonical upper-case form) with
+// as many buckets as were last sent, and returns the response.
+func (w *world) p5ForecastResponse(status, version, total int) (map[string]any, error) {
+	st := w.p5forecast()
 	res := w.last.json()
-	st.total, _ = toFloat(res["totalQuantity"])
-	for _, b := range anySlice(res["buckets"]) {
-		if m, ok := b.(map[string]any); ok {
-			st.buckets = append(st.buckets, m)
+	if w.last.status != status {
+		return res, fmt.Errorf("status %d, want %d (body: %s)", w.last.status, status, w.last.body)
+	}
+	for name, want := range map[string]int{"version": version, "total_quantity": total} {
+		if got, ok := toFloat(res[name]); !ok || int(got) != want {
+			return res, fmt.Errorf("%s = %v, want %d (body: %s)", name, res[name], want, w.last.body)
 		}
 	}
-	if len(st.buckets) != 4 {
-		return fmt.Errorf("response has %d buckets, want 4 (%s)", len(st.buckets), w.last.body)
+	if got, _ := res["site_id"].(string); got != st.siteID {
+		return res, fmt.Errorf("site_id = %q, want %q (body: %s)", got, st.siteID, w.last.body)
+	}
+	if want := strings.ToUpper(st.pathID); res["path_id"] != want {
+		return res, fmt.Errorf("path_id = %v, want the canonical upper-case %q (body: %s)", res["path_id"], want, w.last.body)
+	}
+	buckets := anySlice(res["buckets"])
+	if len(buckets) != len(st.buckets) {
+		return res, fmt.Errorf("%d buckets, want the %d sent (body: %s)", len(buckets), len(st.buckets), w.last.body)
+	}
+	for i, b := range buckets {
+		m, _ := b.(map[string]any)
+		if m["cpt"] != st.buckets[i]["cpt"] {
+			return res, fmt.Errorf("bucket %d cpt = %v, want %v in receipt order (body: %s)", i, m["cpt"], st.buckets[i]["cpt"], w.last.body)
+		}
+		if q, ok := toFloat(m["quantity"]); !ok || int(q) != st.buckets[i]["quantity"] {
+			return res, fmt.Errorf("bucket %d quantity = %v, want %v (body: %s)", i, m["quantity"], st.buckets[i]["quantity"], w.last.body)
+		}
+	}
+	return res, nil
+}
+
+func (w *world) p5ForecastReceipt(status, version, total int) error {
+	res, err := w.p5ForecastResponse(status, version, total)
+	if err != nil {
+		return fmt.Errorf("receipt: %w", err)
+	}
+	if status == http.StatusCreated {
+		w.p5forecast().first = res
 	}
 	return nil
 }
 
-func (w *world) p5CheckBucket(i int, handles, cube, weight int, hasPack bool) error {
-	st := w.p5est()
-	if len(st.buckets) <= i {
-		return fmt.Errorf("no bucket %d", i)
+// p5SameBucketsAgain: an identical receipt (same buckets, same order) answers
+// 200 with the stored forecast -- version and received_at unchanged, nothing written.
+func (w *world) p5SameBucketsAgain() error {
+	st := w.p5forecast()
+	if st.first == nil {
+		return fmt.Errorf("no first receipt to compare with")
 	}
-	b := st.buckets[i]
-	q, _ := toFloat(b["quantity"])
-	if int(q) != 36 {
-		return fmt.Errorf("bucket %d quantity = %v, want 36 eaches (%v)", i, b["quantity"], b)
-	}
-	if !hasPack {
-		for _, k := range []string{"handles", "cubeMm3", "weightG"} {
-			if _, present := b[k]; present {
-				return fmt.Errorf("plain bucket carries %s: %v", k, b)
-			}
-		}
-		return nil
-	}
-	for k, want := range map[string]int{"handles": handles, "cubeMm3": cube, "weightG": weight} {
-		got, ok := toFloat(b[k])
-		if !ok || int(got) != want {
-			return fmt.Errorf("bucket %d %s = %v, want %d (%v)", i, k, b[k], want, b)
-		}
-	}
-	return nil
-}
-
-func (w *world) p5CaseBucket(handles, cube, weight int) error {
-	if err := w.p5CheckBucket(0, handles, cube, weight, true); err != nil {
+	// received_at has second resolution: without a pause an identical receipt
+	// that DID write would still answer the same received_at, and the
+	// "nothing is written" assertion would pass on timing alone.
+	time.Sleep(1100 * time.Millisecond)
+	if err := w.doJSON(http.MethodPut, w.p5ForecastURL(st.siteID, st.pathID), map[string]any{"buckets": st.buckets}); err != nil {
 		return err
 	}
-	if w.p5ls2()[0]["pickUnit"] != "CASE" && w.p5ls2()[0]["pickUnit"] != nil {
-		return fmt.Errorf("CASE bucket echoes pickUnit %v", w.p5ls2()[0]["pickUnit"])
+	after, err := w.p5ForecastResponse(http.StatusOK, 1, int(mustFloat(st.first["total_quantity"])))
+	if err != nil {
+		return fmt.Errorf("identical receipt: %w", err)
+	}
+	if after["received_at"] != st.first["received_at"] {
+		return fmt.Errorf("identical receipt moved received_at %v -> %v (nothing is written)", st.first["received_at"], after["received_at"])
 	}
 	return nil
 }
 
-func (w *world) p5ls2() []map[string]any { return w.p5est().buckets }
-
-func (w *world) p5EachBucket(handles, cube, weight int) error {
-	return w.p5CheckBucket(1, handles, cube, weight, true)
+func mustFloat(v any) float64 {
+	f, _ := toFloat(v)
+	return f
 }
 
-func (w *world) p5DefaultUnitBucket() error {
-	// Same estimate as the explicit EACH bucket: 36 handles.
-	return w.p5CheckBucket(2, 36, 17280000, 10800, true)
-}
-
-func (w *world) p5PlainBucket() error { return w.p5CheckBucket(3, 0, 0, 0, false) }
-
-func (w *world) p5Total(want int) error {
-	if int(w.p5est().total) != want {
-		return fmt.Errorf("totalQuantity = %v, want %d eaches", w.p5est().total, want)
+func (w *world) p5ChangedReceipt(quantity, version int) error {
+	st := w.p5forecast()
+	st.buckets = p5CPTBuckets(quantity)
+	if err := w.doJSON(http.MethodPut, w.p5ForecastURL(st.siteID, st.pathID), map[string]any{"buckets": st.buckets}); err != nil {
+		return err
 	}
-	return nil
+	return w.p5ForecastReceipt(http.StatusOK, version, quantity)
 }
 
-func (w *world) p5RefusedBucket(bucket map[string]any, status int, slug string) error {
-	st := w.p5est()
-	bucket["cpt"] = time.Now().UTC().Add(72 * time.Hour).Truncate(time.Hour).Format(time.RFC3339)
-	bucket["quantity"] = 36
-	if err := w.doJSON(http.MethodPost, w.p5ChargeURL(st.pathID), map[string]any{"buckets": []map[string]any{bucket}}); err != nil {
+func (w *world) p5ForecastUnknown(pathID string) error {
+	st := w.p5forecast()
+	if err := w.doJSON(http.MethodGet, w.p5ForecastURL(st.siteID, w.rs(pathID)), nil); err != nil {
+		return err
+	}
+	return w.p5IsProblem(http.StatusNotFound, "workload-forecast-not-found")
+}
+
+func (w *world) p5ForecastRefused(status int, slug string, buckets []map[string]any) error {
+	st := w.p5forecast()
+	if err := w.doJSON(http.MethodPut, w.p5ForecastURL(st.siteID, st.pathID), map[string]any{"buckets": buckets}); err != nil {
 		return err
 	}
 	return w.p5IsProblem(status, slug)
 }
 
-func registerPhase5AEstimateSteps(sc *godog.ScenarioContext, w *world) {
+// p5StoredForecast reads the forecast back after the refusals: the last
+// accepted receipt, unchanged -- a refused forecast stores nothing.
+func (w *world) p5StoredForecast(quantity, version int) error {
+	st := w.p5forecast()
+	if err := w.doJSON(http.MethodGet, w.p5ForecastURL(st.siteID, st.pathID), nil); err != nil {
+		return err
+	}
+	if err := w.p5ForecastReceipt(http.StatusOK, version, quantity); err != nil {
+		return fmt.Errorf("stored forecast: %w", err)
+	}
+	return nil
+}
+
+func registerPhase5AForecastSteps(sc *godog.ScenarioContext, w *world) {
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
-		p5Est = nil
+		p5Forecast = nil
 		return ctx, nil
 	})
-	sc.Step(`^wes-work-planning and product-master are healthy$`, w.p5EstimateHealthy)
-	sc.Step(`^SKU "([^"]*)" declares an EACH of (\d+)x(\d+)x(\d+) mm and (\d+) g and a CASE of (\d+) eaches of (\d+)x(\d+)x(\d+) mm and (\d+) g in product-master$`, w.p5SkuWithDims)
-	sc.Step(`^wes-work-planning eventually accepts the charge forecast of path "([^"]*)" with four buckets of 36 eaches: SKU as CASE, SKU as EACH, SKU without pickUnit and a plain one$`, w.p5AcceptsForecast)
-	sc.Step(`^the CASE bucket is still 36 eaches and stands for (\d+) handles, (\d+) mm3 and (\d+) g$`, w.p5CaseBucket)
-	sc.Step(`^the EACH bucket is still 36 eaches and stands for (\d+) handles, (\d+) mm3 and (\d+) g$`, w.p5EachBucket)
-	sc.Step(`^the bucket with a SKU and no pickUnit is the EACH estimate$`, w.p5DefaultUnitBucket)
-	sc.Step(`^the plain bucket without a SKU is 36 eaches with no handles, no cube and no weight$`, w.p5PlainBucket)
-	sc.Step(`^the forecast total is (\d+) eaches$`, w.p5Total)
-	sc.Step(`^a CASE bucket for a SKU with no CASE level is refused with (\d+) problem "([^"]*)"$`, func(st int, slug string) error {
-		return w.p5RefusedBucket(map[string]any{"sku": "SKU-P5-NOCASE-" + w.rs("<run>"), "pickUnit": "CASE"}, st, slug)
+	sc.Step(`^warehouse-planning is healthy$`, w.p5WarehousePlanningHealthy)
+	sc.Step(`^warehouse-planning receives the workload forecast of path "([^"]*)" at site "([^"]*)" with two CPT buckets of (\d+) and (\d+) units$`, w.p5ReceiveForecast)
+	sc.Step(`^the receipt is (201|200) at version (\d+) with a total of (\d+) units and the path in its canonical upper-case form$`, w.p5ForecastReceipt)
+	sc.Step(`^the same buckets received again are 200 at version 1 with the same received_at$`, w.p5SameBucketsAgain)
+	sc.Step(`^one bucket of (\d+) units received is 200 at version (\d+)$`, w.p5ChangedReceipt)
+	sc.Step(`^the forecast of path "([^"]*)" at that site is 404 problem "([^"]*)"$`, w.p5ForecastUnknown)
+	sc.Step(`^a forecast with no buckets is refused with (\d+) problem "([^"]*)"$`, func(st int, slug string) error {
+		return w.p5ForecastRefused(st, slug, []map[string]any{})
 	})
-	sc.Step(`^a bucket with pickUnit "BOX" is refused with (\d+) problem "([^"]*)"$`, func(st int, slug string) error {
-		return w.p5RefusedBucket(map[string]any{"sku": w.p5est().sku, "pickUnit": "BOX"}, st, slug)
+	sc.Step(`^a bucket without a cpt is refused with (\d+) problem "([^"]*)"$`, func(st int, slug string) error {
+		return w.p5ForecastRefused(st, slug, []map[string]any{{"quantity": 36}})
 	})
+	sc.Step(`^a bucket without a quantity is refused with (\d+) problem "([^"]*)"$`, func(st int, slug string) error {
+		return w.p5ForecastRefused(st, slug, []map[string]any{{"cpt": p5CPTBuckets(0)[0]["cpt"]}})
+	})
+	sc.Step(`^a bucket with a negative quantity is refused with (\d+) problem "([^"]*)"$`, func(st int, slug string) error {
+		return w.p5ForecastRefused(st, slug, p5CPTBuckets(-1))
+	})
+	sc.Step(`^a bucket whose cpt is not an RFC 3339 timestamp is refused with (\d+) problem "([^"]*)"$`, func(st int, slug string) error {
+		return w.p5ForecastRefused(st, slug, []map[string]any{{"cpt": "tomorrow", "quantity": 36}})
+	})
+	sc.Step(`^the stored forecast of the path has one bucket of (\d+) units at version (\d+): the refusals stored nothing$`, w.p5StoredForecast)
 }

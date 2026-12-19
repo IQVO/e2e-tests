@@ -39,6 +39,9 @@ Feature: warehouse-ops-agent correlates a flow imbalance into a FlowBalanceExcep
     # heads, and capacity is counted per capable station.
     Given a station "station-t5-<run>" is registered with capabilities "pick,pick-t5-imbalance" in fulfillment-execution
     And a station "station-t5b-<run>" is registered with capabilities "pick,pick-t5-imbalance" in fulfillment-execution
+    # Work is claimed only at a checked-in station (fulfillment-execution ADR 0071):
+    # the station that claims below gets an occupant.
+    And associate "assoc-t5-<run>" checks into station "station-t5-<run>" in fulfillment-execution
 
     # --- workforce-management: commit a shift plan with no assignments,
     # so the path is confirmed understaffed (0 active < planned) ---------

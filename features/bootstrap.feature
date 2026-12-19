@@ -37,6 +37,8 @@ Feature: Full warehouse bootstrap across all bounded contexts
     # as an explicit capability of its own, alongside the "pick" task-
     # type capability claim-next-task itself checks. ---
     Given a station "station-e2e-<run>" is registered with capabilities "pick,pick-zone-a" in fulfillment-execution
+    # Work is claimed only at a checked-in station (fulfillment-execution ADR 0071).
+    And associate "assoc-e2e-<run>" checks into station "station-e2e-<run>" in fulfillment-execution
 
     # --- workforce-management: staff the path (publishes ShiftPlanCommitted over Kafka) ---
     Given an associate "assoc-e2e-<run>" starts a shift with certification "pick" in workforce-management
