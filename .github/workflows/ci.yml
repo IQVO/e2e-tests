@@ -241,6 +241,7 @@ jobs:
       - seed-products-tests
       - scripts-sanity
       - prop-fuzz
+      - mutation-fast
     steps:
       - name: Every needed job passed or was skipped by design
         env:
