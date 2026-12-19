@@ -1,5 +1,12 @@
 # Nightly fuzzing (fleet rule property-and-fuzz-testing). A crash is a real bug: it opens (or
 # comments on) the harness:red issue and uploads the crashing input; it NEVER blocks a PR.
+#
+# Sharded: every target fuzzes for the full FUZZTIME (5m) and `go test -fuzz` takes one target per run, so a
+# serial job needs targets x 5m + builds and stops fitting its timeout past ~22 targets. `plan` lists the targets
+# once and splits them (scripts/fuzz_split.py, at most 6 per shard; it FAILS if a target is left out), every
+# `fuzz` shard runs its slice side by side, and `report` opens/refreshes the harness:red issue ONCE when any shard
+# failed or timed out (and closes it when every shard passed). Crashing inputs: artifact fuzz-crashers-shard-<n>
+# (`gh run download <id> -p 'fuzz-crashers*'`).
 name: Fuzz nightly
 on:
   schedule:
@@ -22,35 +29,71 @@ defaults:
     shell: bash
 
 jobs:
-  fuzz:
+  plan:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      issues: write
-    timeout-minutes: 120
+    timeout-minutes: 20
+    outputs:
+      matrix: ${{ steps.split.outputs.matrix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
-      - name: Fuzz every target
+      - name: List every fuzz target and split them into shards
+        id: split
+        run: |
+          scripts/fuzz-smoke.sh --list > "$RUNNER_TEMP/fuzz-targets.txt"
+          python3 scripts/fuzz_split.py --max-per-shard 6 --github-output "$GITHUB_OUTPUT" < "$RUNNER_TEMP/fuzz-targets.txt"
+
+  fuzz:
+    needs: plan
+    name: fuzz (shard ${{ matrix.shard }}/${{ matrix.of }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false   # one crashing shard must not cancel the other shards' fuzzing
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+      - name: Fuzz this shard's targets
         env:
           FUZZTIME: ${{ github.event.inputs.fuzztime || '5m' }}
-        run: make fuzz-smoke FUZZTIME="$FUZZTIME"
+          SHARD_TARGETS: ${{ matrix.targets }}
+        run: |
+          printf '%s\n' "$SHARD_TARGETS" > "$RUNNER_TEMP/shard-targets.txt"
+          FUZZ_TARGETS_FILE="$RUNNER_TEMP/shard-targets.txt" make fuzz-smoke FUZZTIME="$FUZZTIME"
       - name: Upload crashing fuzz inputs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: fuzz-crashers
+          name: fuzz-crashers-shard-${{ matrix.shard }}
           path: "**/testdata/fuzz/**"
           if-no-files-found: ignore
-      - name: Open or refresh the harness:red issue on a scheduled failure
-        if: failure() && github.event_name == 'schedule'
+
+  report:
+    needs: [plan, fuzz]
+    if: always() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Open or refresh the harness:red issue once when any shard failed or timed out
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/harness/red_issue.py fuzz "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-      - name: Close the harness:red issue when the scheduled run recovers
-        if: success() && github.event_name == 'schedule'
+      - name: Close the harness:red issue when every shard passed
+        if: needs.plan.result == 'success' && needs.fuzz.result == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/harness/red_issue.py fuzz --close
