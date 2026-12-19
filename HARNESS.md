@@ -5,7 +5,8 @@ What agent harness this repo has, what each piece runs, and when. Model (from
 **guides** steer an agent before it acts (feedforward), **sensors** report after it acts (feedback);
 each is **computational** (deterministic) or **inferential** (LLM). This repo is a black-box godog
 harness over the whole fleet, not a bounded-context service, so it carries none of the Go-service
-sensors (coverage gate, arch-test, mutation, api-lint, helm). Only what is listed below exists here.
+sensors (coverage gate, arch-test, api-lint, helm); its offline helpers and simulators do carry the
+property/fuzz and mutation sensors. Only what is listed below exists here.
 
 harness-template: v4
 
@@ -31,6 +32,8 @@ harness-template: v4
 | `seed-products-tests` job: offline tests of the seeders (`cmd/seed-*`), `cmd/warehouse-day`, `internal/...` against contract fakes; `scripts/test_harvest_fulfilment_products.py` | ci.yml | PR + push | yes |
 | Required-environment sensor: `scripts/check-required-env.py` with `scripts/test_check_required_env.py`: every binary the harness starts (read from `scripts/services.sh` and `scripts/03-up-services.sh`, 28 today) must receive every boot-required variable its own `cmd/<pkg>` declares, else `required-env: N gap(s)` and exit 1; `make required-env-test` runs the unit tests offline, `make required-env` audits the sibling services at `REQUIRED_ENV_REF` | ci.yml `seed-products-tests` job (unit tests offline, then the audit against the siblings' develop) | PR + push | yes |
 | `scripts-sanity` job: `bash -n scripts/*.sh`, `docker compose config` | ci.yml | PR + push | yes |
+| `prop-fuzz` job: `make prop` (rapid properties and model-based tests at 1000 checks) and `make fuzz-smoke` (every `Fuzz*`, 10 s each); `fuzz-nightly.yml` runs each target 5 min (PBT.md) | ci.yml, fuzz-nightly.yml | PR + push; nightly | yes (nightly: scheduled signal) |
+| `mutation-fast` job: `make mutation`, gremlins v0.6.0 per package of `MUTATION_FAST_PKGS` at its own efficacy/mutant-coverage floor (`.gremlins.yaml`, MUTATION.md); `make mutation-full` covers every offline package locally | ci.yml | PR + manual | yes |
 | E2E Behaviour: `bootstrap-scenario`, `inter-warehouse-transfer-scenario`, `inbound-receiving-scenario`, `slotting-optimization-scenario`, `returns-exceptions-scenario`, `yard-journey-scenario` (real multi-repo checkout, real Kafka and Postgres) | `.github/workflows/e2e-behaviour.yml` | weekly (Mon 07:00 UTC) + manual | scheduled signal; `bootstrap-scenario` opens/closes a `harness:red` issue via `red_issue.py` |
 | CodeQL (Go) | `.github/workflows/codeql.yml` | PR, push, weekly | yes |
 | The full godog suite (`bash scripts/04-run-tests.sh`, `make run`) | local only | before merging a scenario change | by hand |
@@ -38,7 +41,7 @@ harness-template: v4
 Local gates: `make check-fast` (fmt-check + vet; the agent Stop hook runs it), `make check` (adds
 `go test -c`, script syntax, compose config, `required-env-test`), `make check-all` (= check), `make seed-tests`,
 `make required-env` (the boot-required-variable audit against the sibling services),
-`make guide-lint`, `make harness-test`.
+`make guide-lint`, `make harness-test`, `make prop`, `make fuzz-smoke`, `make mutation`.
 
 ## Agent runtime harness
 

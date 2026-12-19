@@ -79,11 +79,12 @@ type counterHarness struct {
 	taken bool
 	// appended messages per partition: does message i (offset i) carry the run?
 	log map[Partition][]bool
+	cov *modelCoverage
 }
 
-func newCounterHarness() *counterHarness {
+func newCounterHarness(cov *modelCoverage) *counterHarness {
 	f := newFake()
-	return &counterHarness{f: f, c: New(f, Options{CallTimeout: 2 * time.Second, Timeout: 10 * time.Second}), ctx: context.Background(), run: runID, log: map[Partition][]bool{}}
+	return &counterHarness{f: f, c: New(f, Options{CallTimeout: 2 * time.Second, Timeout: 10 * time.Second}), ctx: context.Background(), run: runID, log: map[Partition][]bool{}, cov: cov}
 }
 
 var counterTopics = []string{"warehouse.inventory.events", "warehouse.yard-management.events.dlq", "retailnetwork.node-topology.events.dlq", "x.events.dlq"}
@@ -95,6 +96,9 @@ func (h *counterHarness) newTopic(t *rapid.T) {
 	}
 	n := rapid.IntRange(1, 3).Draw(t, "partitions")
 	h.f.topic(name, n)
+	if h.taken && strings.HasSuffix(name, Suffix) {
+		h.cov.hit("newTopic:dlq-after-snapshot")
+	}
 	for i := 0; i < n; i++ {
 		h.log[Partition{Topic: name, ID: i}] = nil
 	}
@@ -139,15 +143,18 @@ func (h *counterHarness) snapshot(t *rapid.T) {
 		if err == nil {
 			t.Fatal("a second snapshot must be refused: it would hide the dead letters in between")
 		}
+		h.cov.hit("snapshot:second-refused")
 	case len(h.f.topics) == 0:
 		if err == nil {
 			t.Fatal("a broker listing no topic at all must not be snapshotted")
 		}
+		h.cov.hit("snapshot:empty-refused")
 	default:
 		if err != nil {
 			t.Fatalf("snapshot: %v", err)
 		}
 		h.taken, h.snap = true, map[Partition]int64{}
+		h.cov.hit("snapshot:ok")
 		for p, msgs := range h.log {
 			if strings.HasSuffix(p.Topic, Suffix) {
 				h.snap[p] = int64(len(msgs))
@@ -162,6 +169,7 @@ func (h *counterHarness) deadLetters(t *rapid.T) {
 		if !errors.Is(err, ErrNoSnapshot) || known || n != 0 {
 			t.Fatalf("before any snapshot: n=%d known=%v err=%v, want ErrNoSnapshot", n, known, err)
 		}
+		h.cov.hit("deadLetters:no-snapshot")
 		return
 	}
 	want := 0
@@ -177,6 +185,11 @@ func (h *counterHarness) deadLetters(t *rapid.T) {
 	}
 	if err != nil || !known || n != want {
 		t.Fatalf("DeadLetters = %d known=%v err=%v; want %d known", n, known, err, want)
+	}
+	if want > 0 {
+		h.cov.hit("deadLetters:counted")
+	} else {
+		h.cov.hit("deadLetters:zero")
 	}
 }
 
@@ -194,20 +207,38 @@ func (h *counterHarness) check(t *rapid.T) {
 	}
 }
 
+func (h *counterHarness) state() string {
+	if !h.taken {
+		return "no-snapshot"
+	}
+	return "snapshot-taken"
+}
+
+func runCounterModel(t *testing.T, cov *modelCoverage) {
+	rapid.Check(t, func(t *rapid.T) {
+		h := newCounterHarness(cov)
+		cov.repeat(t, map[string]func(*rapid.T){
+			"newTopic":    h.newTopic,
+			"add":         h.add,
+			"snapshot":    h.snapshot,
+			"deadLetters": h.deadLetters,
+		}, h.check, h.state)
+	})
+}
+
 // TestCounterModelProp: a random life of the broker (topics appear, messages arrive for this run and for
 // others) with a snapshot taken at a random moment and DeadLetters asked at random moments. The counter must
 // agree with the harness's own account: messages that carry the run id and were appended after the snapshot
 // (a partition that appeared later counts from its first message), on dead-letter topics only; before the
 // snapshot nothing is known; a second snapshot and an empty run id are refused; the counter only reads.
-func TestCounterModelProp(t *testing.T) {
-	rapid.Check(t, func(t *rapid.T) {
-		h := newCounterHarness()
-		t.Repeat(map[string]func(*rapid.T){
-			"newTopic":    h.newTopic,
-			"add":         h.add,
-			"snapshot":    h.snapshot,
-			"deadLetters": h.deadLetters,
-			"":            h.check,
-		})
-	})
+func TestCounterModelProp(t *testing.T) { runCounterModel(t, nil) }
+
+// TestCounterModelPropCoverage: every action and outcome is generated at the default 100 checks: a
+// snapshot taken, refused on an empty broker and refused the second time, DeadLetters before a snapshot,
+// with zero and with dead letters counted, and a dead-letter topic born after the snapshot.
+func TestCounterModelPropCoverage(t *testing.T) {
+	cov := newModelCoverage()
+	runCounterModel(t, cov)
+	cov.require(t, []string{"no-snapshot", "snapshot-taken"}, "snapshot:ok", "snapshot:empty-refused", "snapshot:second-refused",
+		"deadLetters:no-snapshot", "deadLetters:zero", "deadLetters:counted", "newTopic:dlq-after-snapshot")
 }
