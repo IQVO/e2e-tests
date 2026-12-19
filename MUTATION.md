@@ -41,29 +41,30 @@ COVERED count moves by a mutant or two between runs because the coverage run dra
 `.gremlins.yaml`'s own 70/70 is only the backstop for a hand-run `gremlins unleash <pkg>`.
 
 The PR gate is the packages that hold the class-A helpers (CallStats, the pollers, Timeline/ManualClock, the
-crew pools, the dead-letter counter) plus the pure ones; about 20 minutes on a runner. The four actor
+crew pools, the dead-letter counter) plus the pure ones; about 14 minutes on a runner. The four actor
 packages in `MUTATION_SLOW_PKGS` take 2-5 minutes each and would push the PR job past 30 minutes (the whole
 set measured 35 minutes), so they are gated weekly.
 
 ## Numbers (GitHub runner, ubuntu-latest, workers 1, timeout coefficient 30)
 
-Before = `origin/develop` (wave 1 tests only), after = this branch, both measured by the same throwaway
-workflow run on a runner (run 50526772140 and 50522562754; the after run predates the last three test commits,
-whose effect on `sim`, `sim/inbound` and `week` the PR's own `mutation-fast` log shows). K/L/T/NC = killed /
+Before = `origin/develop` (wave 1 tests only), measured by a throwaway workflow run on a runner (run
+50526772140). After = this branch: the PR's own `mutation-fast` job for the gated packages (`make mutation`,
+run 50529808015, 13m57s in all), the same throwaway workflow for the four weekly ones (run 50522562754).
+K/L/T/NC = killed /
 lived / timed out / not covered. Efficacy = K / (K + L); mutant coverage = (K + L) / (K + L + NC).
 
 | Package | Gate | Before eff / mcov | After K/L/T/NC | After eff / mcov | Floors (eff:mcov) | Runner time |
 |---|---|---|---|---|---|---|
-| `./internal/paging` | PR + weekly | 84.62 / 100.00 | 11/2/0/0 | 84.62 / 100.00 | 83:99 | 5s |
-| `./internal/sim` | PR + weekly | 75.00 / 82.93 | 62/7/0/13 | 89.86 / 84.15 | 91:82 | 58s |
-| `./internal/sim/floor` | PR + weekly | 88.48 / 85.77 | 200/22/5/31 | 90.09 / 87.75 | 89:85 | 231s |
-| `./internal/sim/inbound` | PR + weekly | 93.48 / 93.50 | 214/15/2/16 | 93.45 / 93.47 | 92:91 | 272s |
-| `./internal/sim/transport` | PR + weekly | 92.31 / 98.20 | 252/21/3/5 | 92.31 / 98.20 | 91:97 | 336s |
-| `./internal/retailday` | PR + weekly | 89.72 / 92.24 | 97/10/1/9 | 90.65 / 92.24 | 89:90 | 173s |
-| `./internal/retailday/dlq` | PR + weekly | 80.00 / 67.71 | 52/13/0/31 | 80.00 / 67.71 | 79:66 | 56s |
-| `./internal/retailday/link` | PR + weekly | 83.02 / 75.71 | 44/9/1/17 | 83.02 / 75.71 | 82:74 | 36s |
-| `./internal/week` | PR + weekly | 97.22 / 66.67 | 35/1/0/18 | 97.22 / 66.67 | 96:65 | 14s |
-| `./cmd/week` | PR + weekly | 100.00 / 100.00 | 31/0/0/0 | 100.00 / 100.00 | 99:99 | 48s |
+| `./internal/paging` | PR + weekly | 84.62 / 100.00 | 11/2/0/0 | 84.62 / 100.00 | 83:99 | 3s |
+| `./internal/sim` | PR + weekly | 75.00 / 82.93 | 64/5/0/13 | 92.75 / 84.15 | 91:82 | 36s |
+| `./internal/sim/floor` | PR + weekly | 88.48 / 85.77 | 199/20/6/33 | 90.87 / 86.90 | 89:85 | 148s |
+| `./internal/sim/inbound` | PR + weekly | 93.48 / 93.50 | 213/15/3/16 | 93.42 / 93.44 | 92:91 | 184s |
+| `./internal/sim/transport` | PR + weekly | 92.31 / 98.20 | 252/21/3/5 | 92.31 / 98.20 | 91:97 | 214s |
+| `./internal/retailday` | PR + weekly | 89.72 / 92.24 | 97/10/1/9 | 90.65 / 92.24 | 89:90 | 114s |
+| `./internal/retailday/dlq` | PR + weekly | 80.00 / 67.71 | 51/13/1/31 | 79.69 / 67.37 | 77:65 | 40s |
+| `./internal/retailday/link` | PR + weekly | 83.02 / 75.71 | 44/9/1/17 | 83.02 / 75.71 | 82:74 | 23s |
+| `./internal/week` | PR + weekly | 97.22 / 66.67 | 35/1/0/18 | 97.22 / 66.67 | 96:65 | 10s |
+| `./cmd/week` | PR + weekly | 100.00 / 100.00 | 31/0/0/0 | 100.00 / 100.00 | 99:99 | 33s |
 | `./internal/sim/outbound` | weekly | 85.65 / 83.08 | 185/31/12/44 | 85.65 / 83.08 | 84:81 | 260s |
 | `./internal/sim/shopper` | weekly | 83.04 / 92.00 | 191/39/6/20 | 83.04 / 92.00 | 82:90 | 265s |
 | `./internal/retailday/collect` | weekly | 88.37 / 97.73 | 152/20/2/4 | 88.37 / 97.73 | 87:96 | 189s |
@@ -71,7 +72,8 @@ lived / timed out / not covered. Efficacy = K / (K + L); mutant coverage = (K + 
 
 ## Why the mutant coverage floors are low where they are
 
-- `internal/retailday/dlq` (67): `kafka.go` is the kafka-go adapter (Metadata, ListOffsets, Fetch). Its only
+- `internal/retailday/dlq` (mutant coverage 65; efficacy floor 77, because one TIMED OUT mutant flipping to
+  LIVED moves it 1.5 points): `kafka.go` is the kafka-go adapter (Metadata, ListOffsets, Fetch). Its only
   test needs a real broker (`RETAIL_DAY_DLQ_IT_BROKER`), so its mutants are NOT COVERED offline. The counter
   itself is model-tested.
 - `internal/week` (66) and `internal/retailday/link` (75): mostly the gremlins artefact of tagless `switch`

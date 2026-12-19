@@ -132,7 +132,7 @@ MUTATION_FAST_PKGS ?= \
 	./internal/sim/inbound:92:91 \
 	./internal/sim/transport:91:97 \
 	./internal/retailday:89:90 \
-	./internal/retailday/dlq:79:66 \
+	./internal/retailday/dlq:77:65 \
 	./internal/retailday/link:82:74 \
 	./internal/week:96:65 \
 	./cmd/week:99:99
