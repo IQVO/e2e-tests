@@ -1,0 +1,50 @@
+name: Mutation weekly
+on:
+  schedule:
+    - cron: "0 4 * * 0"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Every offline package at its own floor (`make mutation-full`: MUTATION_FAST_PKGS, which the PR job
+  # mutation-fast in ci.yml already gates, plus MUTATION_SLOW_PKGS, the actor packages that do not fit the
+  # PR job's 30 minutes). Thresholds, workers and exclusions come from .gremlins.yaml; see MUTATION.md.
+  mutation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Install gremlins
+        run: go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0
+      - name: Mutation testing (make mutation-full)
+        run: |
+          # Cap virtual memory so a mutant that loops without bound dies with "out of memory" (killed)
+          # instead of exhausting the runner VM.
+          ulimit -v 4000000
+          make mutation-full
+      - name: Open or refresh the harness:red issue when the weekly mutation run fails
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/harness/red_issue.py mutation-weekly "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+      - name: Close the harness:red issue when the weekly mutation run recovers
+        if: success() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/harness/red_issue.py mutation-weekly --close
