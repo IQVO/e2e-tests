@@ -1,6 +1,6 @@
 # ADR 0001: the retail day, one run across the warehouse, the network and the storefront
 
-Status: Proposed (accepted when this PR merges). Date: 2026-11-14.
+Status: Accepted. Date: 2026-11-14. Implemented on `develop` (status updated 2026-12-18 from Proposed; see commit ab06e09).
 
 Companion: [retail-day-journey.md](../retail-day-journey.md) (the chain, the role -> endpoint tables, the gaps).
 Basis: code read from `origin/develop`; nothing was run live (the cluster was down). UNVERIFIED items are named.
