@@ -1,7 +1,8 @@
 # .gremlins.yaml — mutation-testing configuration for e2e-tests.
 #
 # gremlins (github.com/go-gremlins/gremlins, pinned to v0.6.0 in CI) reads this file from the module root,
-# so the `mutation-fast` CI job and `make mutation` / `make mutation-full` run with the same settings.
+# so the `mutation-fast` CI job (`make mutation`), the weekly mutation-weekly.yml job (`make mutation-full`) and
+# a local `make mutation` / `make mutation-full` run with the same settings.
 # Mutation testing tells whether the offline tests (model-based, property, fuzz seeds, contract-fake
 # tests) ASSERT rather than merely execute. See MUTATION.md for the per-package numbers.
 #
