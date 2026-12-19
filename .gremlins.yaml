@@ -1,0 +1,32 @@
+# .gremlins.yaml — mutation-testing configuration for e2e-tests.
+#
+# gremlins (github.com/go-gremlins/gremlins, pinned to v0.6.0 in CI) reads this file from the module root,
+# so the `mutation-fast` CI job and `make mutation` / `make mutation-full` run with the same settings.
+# Mutation testing tells whether the offline tests (model-based, property, fuzz seeds, contract-fake
+# tests) ASSERT rather than merely execute. See MUTATION.md for the per-package numbers.
+#
+# The root package (the godog suite: its TestMain needs a live fleet) is never mutated, and no test that
+# needs a cluster, a broker or Docker runs under gremlins: those are opt-in by environment variable
+# (RETAIL_DAY_DLQ_IT_BROKER, STOREFRONT_NETWORK_DATA) and skip themselves when it is unset.
+silent: false
+
+unleash:
+  # One worker with a generous timeout coefficient, as in the fleet's service repos: parallel workers
+  # contend over the build cache and report spurious TIMED OUT mutants.
+  workers: 1
+  timeout-coefficient: 30
+
+  # gremlins walks the WHOLE directory tree under the path it is given, so `unleash ./internal/sim`
+  # would also mutate (and count) every actor package below it. File paths are relative to that path:
+  # this keeps each run to the package's own directory, so a weak package cannot hide behind a strong one.
+  exclude-files:
+    - "^[^/]+/"
+
+  # The backstop for a hand-run `gremlins unleash <pkg>`. The real gate is per package: `make mutation`
+  # passes each package's own floor (MUTATION_FLOORS in the Makefile) as --threshold-efficacy and
+  # --threshold-mcover. Plain numbers, never quoted (a quoted value reads as 0 and the gate never fails).
+  # gremlins fails when the measured value is <= the threshold, so every floor sits strictly below what
+  # the package scores today.
+  threshold:
+    efficacy: 70
+    mutant-coverage: 70

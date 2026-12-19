@@ -186,6 +186,28 @@ jobs:
           path: "**/testdata/fuzz/**"
           if-no-files-found: ignore
 
+  # Mutation testing (fleet rule property-and-fuzz-testing section 4; MUTATION.md). One gremlins run per
+  # offline package with real logic, each at its own floor; the list and the floors live in the Makefile
+  # (MUTATION_FAST_PKGS), thresholds/workers/exclusions in .gremlins.yaml, so this job and `make mutation`
+  # agree. Pull requests (and manual runs) only: the daily schedule above is for the sibling sensors.
+  mutation-fast:
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Install gremlins
+        run: go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0
+      - name: Mutation testing (make mutation)
+        run: |
+          # Cap virtual memory so a mutant that loops without bound (a negated loop guard over an append)
+          # dies with "out of memory" and counts as killed, instead of exhausting the runner VM.
+          ulimit -v 4000000
+          make mutation
+
   # NOTE: this repo's e2e_test.go (the actual godog suite) is intentionally
   # NOT run here. It is a black-box harness that drives 11 already-running
   # binaries built from FIVE sibling bounded-context repos plus this

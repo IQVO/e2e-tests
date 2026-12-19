@@ -17,7 +17,7 @@
 GO ?= go
 FUZZTIME ?= 10s
 
-.PHONY: help fmt fmt-check vet test-compile scripts-sanity compose-config check check-all up run soak warehouse-day seed-products seed-inventory seed-tests provision-storefront provision-storefront-dry-run provision-storefront-verify retail-day retail-day-preflight week week-dry-run required-env-test required-env coverage-manifest-test coverage-manifest down prop fuzz-smoke
+.PHONY: help fmt fmt-check vet test-compile scripts-sanity compose-config check check-all up run soak warehouse-day seed-products seed-inventory seed-tests provision-storefront provision-storefront-dry-run provision-storefront-verify retail-day retail-day-preflight week week-dry-run required-env-test required-env coverage-manifest-test coverage-manifest down prop fuzz-smoke mutation mutation-full mutation-run
 
 help:
 	@echo "e2e-tests — local quality gate (targets mirror .github/workflows/ci.yml)"
@@ -34,6 +34,8 @@ help:
 	@echo "  prop            property tests (rapid) at 1000 checks per property"
 	@echo "  fuzz-smoke      every Fuzz* target for $(FUZZTIME) each (CI prop-fuzz job; not in check)"
 	@echo "  check-all       alias for check — this repo has no local unit-test layer beyond compile-check"
+	@echo "  mutation        gremlins per package of MUTATION_FAST_PKGS at its own floor (CI mutation-fast; MUTATION.md)"
+	@echo "  mutation-full   also MUTATION_SLOW_PKGS (the actor packages; ~35 min on a runner): mutation-weekly.yml"
 	@echo ""
 	@echo "  Full black-box suite against a live fleet (see README.md):"
 	@echo "  up              scripts/02-up-infra.sh + 01-build.sh + 03-up-services.sh"
@@ -111,6 +113,48 @@ prop: ## property tests at 1000 checks per property (only the packages that impo
 
 fuzz-smoke: ## every Fuzz* target for $(FUZZTIME) each (the CI prop-fuzz job and the nightly run this)
 	GO=$(GO) ./scripts/fuzz-smoke.sh $(FUZZTIME)
+
+# --- mutation testing (gremlins; .gremlins.yaml, MUTATION.md) ------------------------------------
+# One gremlins run per package (a weak package cannot hide behind a strong one), each gated at its OWN
+# floor: every entry is <package>:<efficacy floor>:<mutant-coverage floor>, plain numbers strictly below
+# what the package scores today (gremlins fails when a value is <= its threshold). The list is the single
+# source of truth: the CI job mutation-fast runs `make mutation`. Only offline packages: the module root
+# (the godog suite, its TestMain needs a live fleet) is never mutated, and the tests that need a broker or
+# a cluster are opt-in by environment variable and skip themselves under gremlins.
+GREMLINS ?= gremlins
+GREMLINS_VERSION ?= v0.6.0
+MUTATION_FAST_PKGS ?= \
+	./internal/paging:84:99 \
+	./internal/sim:89:83 \
+	./internal/sim/floor:89:87 \
+	./internal/sim/inbound:92:92 \
+	./internal/sim/transport:91:97 \
+	./internal/retailday:89:91 \
+	./internal/retailday/dlq:79:67 \
+	./internal/retailday/link:82:75 \
+	./internal/week:96:66 \
+	./cmd/week:99:99
+# The actor packages whose runs take 2-5 minutes each on a runner: together with the list above they would
+# pass the 30-minute PR budget, so they are gated weekly (mutation-weekly.yml) and by `make mutation-full`.
+MUTATION_SLOW_PKGS ?= \
+	./internal/sim/outbound:84:82 \
+	./internal/sim/shopper:82:91 \
+	./internal/retailday/collect:87:96 \
+	./internal/retailday/day:77:84
+
+mutation: ## gremlins per package of MUTATION_FAST_PKGS, each at its own floor (CI mutation-fast)
+	@$(MAKE) --no-print-directory mutation-run MUTATION_RUN="$(MUTATION_FAST_PKGS)"
+
+mutation-full: ## every offline package: MUTATION_FAST_PKGS + MUTATION_SLOW_PKGS, each at its floor (weekly CI)
+	@$(MAKE) --no-print-directory mutation-run MUTATION_RUN="$(MUTATION_FAST_PKGS) $(MUTATION_SLOW_PKGS)"
+
+mutation-run:
+	@command -v $(GREMLINS) >/dev/null 2>&1 || { echo "gremlins is not installed: go install github.com/go-gremlins/gremlins/cmd/gremlins@$(GREMLINS_VERSION)"; exit 1; }
+	@for e in $(MUTATION_RUN); do \
+		pkg=$${e%%:*}; floors=$${e#*:}; eff=$${floors%%:*}; mcov=$${floors#*:}; \
+		echo "== gremlins unleash $$pkg (floors: efficacy > $$eff, mutant coverage > $$mcov)"; \
+		$(GREMLINS) unleash --threshold-efficacy $$eff --threshold-mcover $$mcov $$pkg || exit 1; \
+	done
 
 up:
 	bash scripts/02-up-infra.sh
