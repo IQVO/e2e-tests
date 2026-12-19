@@ -54,6 +54,9 @@ func FuzzDecodeInto(f *testing.F) {
 			}
 		case err != nil && !strings.Contains(err.Error(), "GET http://x/y"):
 			t.Fatalf("decode error %q does not name the call", err)
+		case err != nil && json.Valid(b) && strings.HasPrefix(trimmed, "{") && json.Unmarshal(b, new(any)) != nil:
+			// Valid JSON that encoding/json itself cannot hold (a number beyond float64, e.g. 1e309): the
+			// refusal is the standard library's, and it still names the call (checked above). Seed 2857bc891d865c0b.
 		case err != nil && json.Valid(b) && strings.HasPrefix(trimmed, "{"):
 			t.Fatalf("refused the JSON object %q: %v", b, err)
 		case err == nil && !json.Valid(b):
