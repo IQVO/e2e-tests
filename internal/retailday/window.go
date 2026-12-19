@@ -39,10 +39,13 @@ var Weekdays = map[string]time.Weekday{
 // day). handling is the node's handling time, budget the 30 minute ack budget
 // order-sourcing subtracts on top of it.
 func ReleaseWindow(now time.Time, loc *time.Location, cutoffLocal string, days []string, handling, budget time.Duration) (Window, error) {
-	var hh, mm int
-	if _, err := fmt.Sscanf(cutoffLocal, "%d:%d", &hh, &mm); err != nil || hh < 0 || hh > 23 || mm < 0 || mm > 59 || len(cutoffLocal) != 5 {
+	// time.Parse reads the whole text (fmt.Sscanf stopped at the first byte it could not read, so
+	// "00:0A" was taken for 00:00 and "+1:30" for 01:30); five bytes keep it two digits each.
+	hm, err := time.Parse("15:04", cutoffLocal)
+	if err != nil || len(cutoffLocal) != 5 {
 		return Window{}, fmt.Errorf("cutoff %q is not HH:MM", cutoffLocal)
 	}
+	hh, mm := hm.Hour(), hm.Minute()
 	if handling < 0 || budget < 0 {
 		return Window{}, fmt.Errorf("handling %s and budget %s must not be negative", handling, budget)
 	}
