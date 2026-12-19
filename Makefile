@@ -117,28 +117,30 @@ fuzz-smoke: ## every Fuzz* target for $(FUZZTIME) each (the CI prop-fuzz job and
 # --- mutation testing (gremlins; .gremlins.yaml, MUTATION.md) ------------------------------------
 # One gremlins run per package (a weak package cannot hide behind a strong one), each gated at its OWN
 # floor: every entry is <package>:<efficacy floor>:<mutant-coverage floor>, plain numbers strictly below
-# what the package scores today (gremlins fails when a value is <= its threshold). The list is the single
+# what the package scores today (gremlins fails when a value is <= its threshold). gremlins v0.6.0 ignores
+# its --threshold-efficacy/--threshold-mcover flags (only a config file gates), so each run gets a copy of
+# .gremlins.yaml with that package's floors written in, passed with --config. The list is the single
 # source of truth: the CI job mutation-fast runs `make mutation`. Only offline packages: the module root
 # (the godog suite, its TestMain needs a live fleet) is never mutated, and the tests that need a broker or
 # a cluster are opt-in by environment variable and skip themselves under gremlins.
 GREMLINS ?= gremlins
 GREMLINS_VERSION ?= v0.6.0
 MUTATION_FAST_PKGS ?= \
-	./internal/paging:84:99 \
-	./internal/sim:89:83 \
-	./internal/sim/floor:89:87 \
-	./internal/sim/inbound:92:92 \
+	./internal/paging:83:99 \
+	./internal/sim:91:82 \
+	./internal/sim/floor:89:85 \
+	./internal/sim/inbound:92:91 \
 	./internal/sim/transport:91:97 \
-	./internal/retailday:89:91 \
-	./internal/retailday/dlq:79:67 \
-	./internal/retailday/link:82:75 \
-	./internal/week:96:66 \
+	./internal/retailday:89:90 \
+	./internal/retailday/dlq:79:66 \
+	./internal/retailday/link:82:74 \
+	./internal/week:96:65 \
 	./cmd/week:99:99
 # The actor packages whose runs take 2-5 minutes each on a runner: together with the list above they would
 # pass the 30-minute PR budget, so they are gated weekly (mutation-weekly.yml) and by `make mutation-full`.
 MUTATION_SLOW_PKGS ?= \
-	./internal/sim/outbound:84:82 \
-	./internal/sim/shopper:82:91 \
+	./internal/sim/outbound:84:81 \
+	./internal/sim/shopper:82:90 \
 	./internal/retailday/collect:87:96 \
 	./internal/retailday/day:77:84
 
@@ -153,7 +155,10 @@ mutation-run:
 	@for e in $(MUTATION_RUN); do \
 		pkg=$${e%%:*}; floors=$${e#*:}; eff=$${floors%%:*}; mcov=$${floors#*:}; \
 		echo "== gremlins unleash $$pkg (floors: efficacy > $$eff, mutant coverage > $$mcov)"; \
-		$(GREMLINS) unleash --threshold-efficacy $$eff --threshold-mcover $$mcov $$pkg || exit 1; \
+		cfg=$$(mktemp "$${TMPDIR:-/tmp}/gremlins.XXXXXX"); \
+		sed -e "s/^    efficacy: .*/    efficacy: $$eff/" -e "s/^    mutant-coverage: .*/    mutant-coverage: $$mcov/" .gremlins.yaml > "$$cfg"; \
+		$(GREMLINS) unleash --config "$$cfg" "$$pkg"; rc=$$?; rm -f "$$cfg"; \
+		[ $$rc -eq 0 ] || exit 1; \
 	done
 
 up:

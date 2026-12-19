@@ -34,6 +34,8 @@ e2e-tests is a harness repo, not a service: it has no domain package, aggregate,
 | `TestSlugProp`, `TestCallTransientRetriesExactlyTheLagsProp` | `internal/sim/outbound` | A problem document's slug is its code, else the last segment of its type; `callTransient` asks again exactly while the answer is one of the lag refusals (status AND slug), returns the last answer, nil on 2xx and an error naming call/status/slug otherwise. |
 | `TestFloorSlugProp`, `TestFindReservationProp` | `internal/sim/floor` | Slug as above; a line gets the reservation order-management names (or none), else the first live reservation of its number, else a released one of its number, never one of another line. |
 | `TestNormaliseProp`, `TestDeficitProp` | `internal/sim/inbound` | `normalise` merges, drops non-positive/empty, sorts; idempotent and order-independent, input untouched. `Deficit` lists exactly the SKUs below their start with the difference, sorted; metamorphic: stock back at its start leaves nothing, lowering one SKU by d raises its deficit by d. |
+| `TestMessageTypeBinaryHeaderProp` | `internal/sim` | With no type in the body, the FIRST `ce_type`/`ce-type` header gives the short type wherever it sits among other headers; none gives `?`. |
+| `TestPlanRefusesEachSingleFaultProp` | `internal/week` | A valid config with exactly one field broken on or just past its bound is refused naming that field; the bound itself is planned. |
 | `TestLatestCutoffProp` | `internal/retailday` | A cutoff is found iff there is one; it is the first of the latest HH:MM (compared as minutes), days included; an earlier extra cutoff changes nothing. |
 | `TestPurchaseOrderNumberProp`, `TestUniqueProp` | `internal/retailday/link` | The poNumber is `PO-` + the first 16 hex of SHA-256(`<assignmentId>:<releaseNo>`) (vendor-connectivity ADR 0002 A1, the other side derives the same), deterministic, distinct over a universe built to collide under plain concatenation; `Release.PO` agrees; `unique` is the sorted distinct set and leaves its input alone. |
 
@@ -53,7 +55,7 @@ and state was reached at the default 100 checks (verified with `-count=300`/`-co
 | `internal/sim` | B | `SuspendWatch.Covers`/`Snapshot` (`Run` watches the wall clock: not unit-testable without sleeping), `Resp.OK`, `Client.CallWith` headers, `Truncate`, `ShortType`, `GatewayBase`, `messageType` | properties above + wave 1 fuzz |
 | `internal/sim/transport` | A | `Timeline` (`Observe`/`Stamp`/`Last`, zones and the zero time), `ManualClock` (`Advance`/`Sleep` on a done context), `await` (bounded poll) | `TestTimelineModelProp`, `TestManualClockModelProp`, `TestAwaitModelProp` + coverage twins |
 | `internal/sim/floor` | A | `await` with progress looks (restart the timeout, no sleep; give up after `maxAgain` in a row), crew pools (`acquire`/`free`) and the capped floor findings | `TestFloorAwaitModelProp`, `TestFloorCrewPoolModelProp` + coverage twins |
-| `internal/sim/inbound` | A | `callTransient` over `await` on the injected clock (exact status+slug lag retry, default Waits) | `TestInboundCallTransientModelProp` + coverage twin |
+| `internal/sim/inbound` | A | `callTransient` over `await` on the injected clock (exact status+slug lag retry, default Waits); the staged handover (`trackStaged` tracks each quoted SKU once, `awaitStaged` against the baseline) | `TestInboundCallTransientModelProp`, `TestStagedHandoverModelProp` + coverage twins |
 | `internal/sim/inbound` | B | `normalise`, `Deficit` | `TestNormaliseProp`, `TestDeficitProp` |
 | `internal/sim/outbound` | B, D | `Slug`, `callTransient` (its `poll` waits on the real clock, so the property bounds it by an hour no run reaches) | `TestSlugProp`, `FuzzSlug`, `TestCallTransientRetriesExactlyTheLagsProp` |
 | `internal/retailday/dlq` | A | `Counter` (`Snapshot` once, `DeadLetters` per run id, read-only) | wave 1 `TestCounterModelProp`, now with `TestCounterModelPropCoverage` (snapshot ok / refused on an empty broker / refused twice, before-snapshot, zero and counted, a dead-letter topic born after the snapshot) |
@@ -65,8 +67,8 @@ and state was reached at the default 100 checks (verified with `-count=300`/`-co
 Rapid names: every rapid test contains `Prop` (checked: `grep '^func Test'` over the rapid files), so `make prop` and
 the `prop-fuzz` job run them all at 1000 checks.
 
-Hand mutations (applied with `go test -overlay`, the tree untouched; script outside the repo): 28 mutants against
-the new properties, 27 killed. Survivor: `transport/timeline.go` `if at.IsZero() { return }` in `Observe` is an
+Hand mutations (applied with `go test -overlay`, the tree untouched; script outside the repo): 32 mutants against
+the new properties (at 1000 checks), 31 killed. Survivor: `transport/timeline.go` `if at.IsZero() { return }` in `Observe` is an
 equivalent mutant (a zero time is never after the stored line, so it is never recorded either way). A first
 `PurchaseOrderNumber` mutant (`[:15] + "0"`) lived against shape/determinism/distinctness alone; the property
 now pins the ADR 0002 A1 derivation, and it dies.

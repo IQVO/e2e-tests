@@ -23,8 +23,11 @@ unleash:
     - "^[^/]+/"
 
   # The backstop for a hand-run `gremlins unleash <pkg>`. The real gate is per package: `make mutation`
-  # passes each package's own floor (MUTATION_FLOORS in the Makefile) as --threshold-efficacy and
-  # --threshold-mcover. Plain numbers, never quoted (a quoted value reads as 0 and the gate never fails).
+  # runs each package with a copy of this file whose two values below are that package's own floor
+  # (MUTATION_FAST_PKGS / MUTATION_SLOW_PKGS in the Makefile), passed with --config: gremlins v0.6.0
+  # silently ignores its --threshold-efficacy / --threshold-mcover flags (measured: --threshold-efficacy
+  # 101 passes), only a config file gates. Keep the two lines in this exact shape (four spaces, key,
+  # value): the Makefile rewrites them with sed. Plain numbers, never quoted (a quoted value reads as 0).
   # gremlins fails when the measured value is <= the threshold, so every floor sits strictly below what
   # the package scores today.
   threshold:
