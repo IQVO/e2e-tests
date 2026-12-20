@@ -77,8 +77,8 @@ GODOG_TAGS=@soak bash scripts/06-run-soak.sh   # soak/backlog-ramp scenario
 bash scripts/05-down-services.sh
 ```
 
-CI: `.github/workflows/ci.yml` (every PR) only compile-checks (gofmt, vet,
-`go test -c`, shell syntax, blocking `guide-lint`). The weekly/manual
+CI: `.github/workflows/ci.yml` (every PR) never starts services: gofmt, vet,
+`go test -c`, shell syntax, blocking `guide-lint`, `prop-fuzz` (`make prop`, `make fuzz-smoke`) and on PRs `mutation-fast` (`make mutation`; `mutation-weekly.yml` runs `make mutation-full`). The weekly/manual
 `.github/workflows/e2e-behaviour.yml` runs `@bootstrap` against the 6
 core services plus the per-feature slices listed in `.claude/rules/harness-infra-and-ci.md` (incl. `@yard-journey`); the rest of the suite still runs only locally. Widen CI one
 feature at a time.
