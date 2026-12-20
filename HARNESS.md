@@ -33,7 +33,8 @@ harness-template: v4
 | Required-environment sensor: `scripts/check-required-env.py` with `scripts/test_check_required_env.py`: every binary the harness starts (read from `scripts/services.sh` and `scripts/03-up-services.sh`, 28 today) must receive every boot-required variable its own `cmd/<pkg>` declares, else `required-env: N gap(s)` and exit 1; `make required-env-test` runs the unit tests offline, `make required-env` audits the sibling services at `REQUIRED_ENV_REF` | ci.yml `seed-products-tests` job (unit tests offline, then the audit against the siblings' develop) | PR + push | yes |
 | `scripts-sanity` job: `bash -n scripts/*.sh`, `docker compose config` | ci.yml | PR + push | yes |
 | `prop-fuzz` job: `make prop` (rapid properties and model-based tests at 1000 checks) and `make fuzz-smoke` (every `Fuzz*`, 10 s each); `fuzz-nightly.yml` runs each target 5 min (PBT.md) | ci.yml, fuzz-nightly.yml | PR + push; nightly | yes (nightly: scheduled signal) |
-| `mutation-fast` job: `make mutation`, gremlins v0.6.0 per package of `MUTATION_FAST_PKGS` at its own efficacy/mutant-coverage floor (`.gremlins.yaml`, MUTATION.md); `make mutation-full` covers every offline package locally | ci.yml | PR + manual | yes |
+| `mutation-fast` job: `make mutation`, gremlins v0.6.0 per package of `MUTATION_FAST_PKGS` at its own efficacy/mutant-coverage floor (`.gremlins.yaml`, MUTATION.md); `make mutation-full` adds the `MUTATION_SLOW_PKGS` actor packages | ci.yml | PR + manual | yes |
+| Weekly mutation: `make mutation-full` (every offline package, `MUTATION_FAST_PKGS` + `MUTATION_SLOW_PKGS`, each at its floor) | `.github/workflows/mutation-weekly.yml` | weekly (Sun 04:00 UTC) + manual | scheduled signal; opens/closes a `harness:red` issue via `red_issue.py` |
 | E2E Behaviour: `bootstrap-scenario`, `inter-warehouse-transfer-scenario`, `inbound-receiving-scenario`, `slotting-optimization-scenario`, `returns-exceptions-scenario`, `yard-journey-scenario` (real multi-repo checkout, real Kafka and Postgres) | `.github/workflows/e2e-behaviour.yml` | weekly (Mon 07:00 UTC) + manual | scheduled signal; `bootstrap-scenario` opens/closes a `harness:red` issue via `red_issue.py` |
 | CodeQL (Go) | `.github/workflows/codeql.yml` | PR, push, weekly | yes |
 | The full godog suite (`bash scripts/04-run-tests.sh`, `make run`) | local only | before merging a scenario change | by hand |
@@ -49,7 +50,7 @@ Local gates: `make check-fast` (fmt-check + vet; the agent Stop hook runs it), `
 |---|---|---|
 | Guard + feedback hooks | `scripts/harness/hook.py` (`pre` / `post` / `stop`) with adapters `.claude/settings.json`, `.codex/hooks.json`, `.opencode/plugins/harness.ts` | every tool call; end of turn |
 | Skills for Codex | `.agents/skills` symlink to `.claude/skills` | on task match |
-| Red-sensor loop | `scripts/harness/red_issue.py` in the scheduled bootstrap job | weekly |
+| Red-sensor loop | `scripts/harness/red_issue.py` in the scheduled bootstrap job and in `mutation-weekly.yml` | weekly |
 
 The hooks block pushes to develop/main, `--no-verify`, force-push, bare `rm -rf` on non-scratch
 paths, destructive git, and edits to generated files; after a Go edit they feed gofmt/vet findings

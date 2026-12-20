@@ -788,6 +788,23 @@ In `.github/workflows/ci.yml` these run as the `build-and-vet`,
 `seed-products-tests`, `scripts-sanity` and `guide-lint` jobs; the godog
 suite itself is not a CI job (see CI below).
 
+Property, model-based and mutation tests of the offline helpers and simulators
+(no fleet, no Docker):
+
+- `make prop` — every rapid property test at 1000 checks per property, including
+  the model-based tests of the stateful helpers (`CallStats`, the pollers, each
+  package's time line, the crew pools, the dead-letter counter), each with a
+  `...ModelPropCoverage` twin that fails when an action never ran. `PBT.md`
+  (section "Model-based coverage (wave 2)") lists them. `make fuzz-smoke` runs every
+  `Fuzz*` target for 10 s; the CI `prop-fuzz` job runs both.
+- `make mutation` — gremlins once per package of the Makefile's `MUTATION_FAST_PKGS`,
+  each at its own efficacy / mutant-coverage floor (entries are
+  `<package>:<efficacy>:<mutant coverage>`, written into a temporary copy of
+  `.gremlins.yaml`): the CI `mutation-fast` job on every pull request.
+  `make mutation-full` adds the slower actor packages of `MUTATION_SLOW_PKGS`;
+  `.github/workflows/mutation-weekly.yml` runs it every Sunday 04:00 UTC and opens a
+  `harness:red` issue when it fails. `MUTATION.md` has the per-package numbers.
+
 ## CI
 
 `.github/workflows/ci.yml` runs `gofmt`, `go build`/`go vet`, a shell
@@ -873,8 +890,10 @@ docker compose locally or the kind cluster live.
 ## Local development / quality gate
 
 `make check-fast` (fmt + vet + guide-lint), `make check` adds the
-compose-config and scripts sanity gates; CI jobs: `build-and-vet`,
-`seed-products-tests`, `scripts-sanity`, `guide-lint`.
+compose-config and scripts sanity gates; `make prop` and `make mutation` run the
+property/model-based and mutation sensors. CI jobs: `build-and-vet`,
+`seed-products-tests`, `scripts-sanity`, `guide-lint`, `prop-fuzz`, `mutation-fast`
+(pull requests); `mutation-weekly.yml` runs `make mutation-full` weekly.
 
 ## License
 
