@@ -26,6 +26,8 @@
 #   DAY_SITE       the simulated building's own site   (default SIM1): facility-layout
 #                  site code AND the fulfillmentSiteId every order carries
 #   DAY_CPT_SITE   site whose CPT schedule the simulated trucks replace (default: DAY_SITE)
+#   DAY_SCHEDULED_SHIFT_ID  OPTIONAL workforce-scheduling scheduled_shift_id the labour plan names
+#                  next to the legacy shift id (default: none = the legacy day, no key sent)
 #
 # Isolated from the storefront: the orders are promised at the sim's own site
 # and its compressed UTC truck schedule goes to PUT /sites/<DAY_SITE>/cpt-schedule.

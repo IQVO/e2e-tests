@@ -115,6 +115,10 @@ func (s *sim) shiftStart() time.Time {
 // above that are 422 heads-exceed-stations: the planner then commits the
 // staffed heads explicitly and records a finding, the day goes on. It returns
 // the heads warehouse-planning stored.
+//
+// A scenario with a scheduled shift names it as scheduled_shift_id next to
+// the legacy shift id (see putLabourPlan); one without sends the body it
+// always sent.
 func (s *sim) commitLabourPlan(ctx context.Context, site, shift string, staffed int) (int, error) {
 	const route = "/labour-plans/{site_id}/{shift_id}/{path_id}"
 	path := "/labour-plans/" + url.PathEscape(site) + "/" + url.PathEscape(shift) + "/" + planningPath
@@ -122,30 +126,116 @@ func (s *sim) commitLabourPlan(ctx context.Context, site, shift string, staffed 
 		"rate_units_per_hour": plannedRate, "hours": plannedShiftHours,
 		"installed_stations": staffed, "shift_start": s.shiftStart().Format(time.RFC3339),
 	}
-	r := s.api.Call(ctx, svcPlanning, http.MethodPut, route, path, body)
+	if s.scheduled != nil {
+		body[scheduledShiftKey] = s.scheduled.ID
+	}
+	r := s.putLabourPlan(ctx, route, path, body)
 	if r.Status == http.StatusUnprocessableEntity && strings.Contains(string(r.Body), "heads-exceed-stations") {
 		s.finding("warehouse-planning derived more %s heads than the %d stations the sim staffs (%s): committed the staffed heads explicitly", planningPath, staffed, truncate(string(r.Body), 200))
 		body["planned_heads"] = staffed
-		r = s.api.Call(ctx, svcPlanning, http.MethodPut, route, path, body)
+		r = s.putLabourPlan(ctx, route, path, body)
 	}
 	if !r.OK() {
 		return 0, fail("PUT /labour-plans/%s/%s/%s -> %d %s", site, shift, planningPath, r.Status, truncate(string(r.Body), 200))
 	}
 	var plan struct {
-		PlannedHeads int      `json:"planned_heads"`
-		HeadsSource  string   `json:"heads_source"`
-		Version      int64    `json:"version"`
-		Warnings     []string `json:"warnings"`
+		PlannedHeads     int      `json:"planned_heads"`
+		HeadsSource      string   `json:"heads_source"`
+		Version          int64    `json:"version"`
+		Warnings         []string `json:"warnings"`
+		ScheduledShiftID string   `json:"scheduled_shift_id"`
+		WindowSource     string   `json:"window_source"`
 	}
 	if err := r.Decode(&plan); err != nil {
 		return 0, fail("PUT /labour-plans/%s/%s/%s: %v", site, shift, planningPath, err)
 	}
 	logf("planner", "labour plan %s/%s/%s: %d heads (heads_source %s; %d stations, %.0f u/h x %.0f h; -> %d, version %d)",
 		site, shift, planningPath, plan.PlannedHeads, plan.HeadsSource, staffed, plannedRate, plannedShiftHours, r.Status, plan.Version)
+	if sent, ok := body[scheduledShiftKey].(string); ok {
+		s.checkScheduledShiftEcho(sent, plan.ScheduledShiftID, plan.WindowSource)
+	}
 	for _, w := range plan.Warnings {
 		logf("planner", "labour plan warning: %s", w)
 	}
 	return plan.PlannedHeads, nil
+}
+
+// scheduledShiftKey is the member that names a workforce-scheduling shift,
+// snake_case on warehouse-planning's labour plan.
+const scheduledShiftKey = "scheduled_shift_id"
+
+// scheduledShiftRefusals are the (status, slug) pairs warehouse-planning
+// answers when it cannot take the scheduled shift a labour plan names. Only
+// "unknown" is lag (the shift's event may still be on its way: the same
+// request is retried); the rest are final for the shift.
+var scheduledShiftRefusals = []struct {
+	status int
+	slug   string
+	lag    bool
+}{
+	{http.StatusUnprocessableEntity, "scheduled-shift-unknown", true},
+	{http.StatusConflict, "scheduled-shift-cancelled", false},
+	{http.StatusUnprocessableEntity, "scheduled-shift-site-mismatch", false},
+	{http.StatusUnprocessableEntity, "scheduled-shift-window-unrepresentable", false},
+}
+
+// scheduledShiftRefusal classifies a labour-plan answer: the refusal row it
+// matches, or nil.
+func scheduledShiftRefusal(r resp) *struct {
+	status int
+	slug   string
+	lag    bool
+} {
+	for i := range scheduledShiftRefusals {
+		if row := &scheduledShiftRefusals[i]; r.Status == row.status && strings.Contains(string(r.Body), row.slug) {
+			return row
+		}
+	}
+	return nil
+}
+
+// putLabourPlan PUTs one labour plan. A body that names a scheduled shift
+// meets warehouse-planning's local copy of workforce-scheduling's events, so
+// 422 scheduled-shift-unknown is polled for (at most proposalWait, the same
+// bound as the proposal's copy, on the same retry of the same request). A
+// scheduled shift the service finally refuses (unknown after the wait,
+// cancelled, of another site, a window it cannot hold) is a finding, and the
+// plan is then committed WITHOUT the key: the key is never required, so the
+// day goes on exactly as the legacy day does.
+func (s *sim) putLabourPlan(ctx context.Context, route, path string, body map[string]any) resp {
+	r := s.api.Call(ctx, svcPlanning, http.MethodPut, route, path, body)
+	if _, keyed := body[scheduledShiftKey]; !keyed {
+		return r
+	}
+	deadline := time.Now().Add(s.proposalWait)
+	for row := scheduledShiftRefusal(r); row != nil && row.lag && time.Now().Add(s.proposalPoll).Before(deadline); row = scheduledShiftRefusal(r) {
+		select {
+		case <-ctx.Done():
+			return r
+		case <-time.After(s.proposalPoll):
+		}
+		r = s.api.Call(ctx, svcPlanning, http.MethodPut, route, path, body)
+	}
+	row := scheduledShiftRefusal(r)
+	if row == nil {
+		return r
+	}
+	s.finding("warehouse-planning refused the scheduled shift of the labour plan (%d %s): committed the plan without scheduled_shift_id (%s)", r.Status, row.slug, truncate(strings.TrimSpace(string(r.Body)), 160))
+	delete(body, scheduledShiftKey) // the caller's retries stay keyless too
+	return s.api.Call(ctx, svcPlanning, http.MethodPut, route, path, body)
+}
+
+// checkScheduledShiftEcho: a plan that named a scheduled shift is answered
+// with that same id and with the window_source that says where its window
+// came from (caller: the sim sends shift_start and hours, and the caller
+// always wins).
+func (s *sim) checkScheduledShiftEcho(sent, echoed, windowSource string) {
+	switch {
+	case echoed != sent:
+		s.finding("warehouse-planning answered the labour plan with scheduled_shift_id %q, the sim named %q", echoed, sent)
+	case windowSource != "caller" && windowSource != "scheduled-shift":
+		s.finding("warehouse-planning answered the scheduled labour plan with window_source %q, want caller or scheduled-shift", windowSource)
+	}
 }
 
 // proposeFromLabourPlan asks workforce-management for the PICK proposal of

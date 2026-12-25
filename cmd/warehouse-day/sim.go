@@ -64,7 +64,10 @@ type sim struct {
 	// a real FC), so LocationSlotRegistered is only expected on day one.
 	slotsImported int
 	shiftPlanned  bool
-	tap           *eventTap
+	// scheduled is the scenario's workforce-scheduling shift; nil (the
+	// default) is the legacy day, which never sends scheduled_shift_id.
+	scheduled *scheduledShift
+	tap       *eventTap
 
 	// proposalWait bounds how long the planner polls workforce-management
 	// for the proposal from the labour plan (its copy of
@@ -85,6 +88,7 @@ func newSim(cfg config) *sim {
 		conveyor:     make(chan parcel, 1024),
 		proposalWait: 30 * time.Second,
 		proposalPoll: 2 * time.Second,
+		scheduled:    scheduledShiftFromConfig(cfg),
 	}
 	s.suspend.Log = logf
 	return s
