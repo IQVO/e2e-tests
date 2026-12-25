@@ -505,6 +505,9 @@ WAREHOUSE_PLANNING_LABOR_STANDARD_CONSUMER_GROUP="warehouse-planning-labor-stand
 # resolves a path id from (flows first). Mandatory at boot like the six above;
 # the 2026-11-30 weekly transfer job died at boot until it was added here.
 WAREHOUSE_PLANNING_PROCESS_FLOW_CONSUMER_GROUP="warehouse-planning-process-flows-${E2E_CONSUMER_GROUP_SUFFIX}"
+# warehouse-planning ADR 0029: the scheduled-shift copy of workforce-scheduling
+# (warehouse.workforce-scheduling.events: ShiftScheduled, ShiftCancelled), required at boot.
+WAREHOUSE_PLANNING_SCHEDULED_SHIFT_CONSUMER_GROUP="warehouse-planning-scheduled-shifts-${E2E_CONSUMER_GROUP_SUFFIX}"
 # workforce-management ADR 0043: the labour-plan copy of warehouse-planning (required at boot).
 WORKFORCE_LABOUR_PLAN_CONSUMER_GROUP="workforce-management-labour-plans-${E2E_CONSUMER_GROUP_SUFFIX}"
 WAREHOUSE_PLANNING_DEMAND_SITE_ID="${WAREHOUSE_PLANNING_DEMAND_SITE_ID:-E2E-DEMAND}"

@@ -359,6 +359,7 @@ class HarnessRegistry(unittest.TestCase):
         self.assertRegex(exceptions["HELD_STOCK_EXCEPTIONS_CONSUMER_GROUP"], r"^exception-management-held-stock-e2e-\d+-\d+$")
         planning = next(env for b, _, _, env in services if b == "planning")
         self.assertTrue(planning["PROCESS_FLOW_CONSUMER_GROUP"].startswith("warehouse-planning-process-flows-e2e-"))
+        self.assertTrue(planning["SCHEDULED_SHIFT_CONSUMER_GROUP"].startswith("warehouse-planning-scheduled-shifts-e2e-"))
         wes_mcp = next(env for b, _, _, env in services if b == "wes-mcp")
         self.assertEqual(wes_mcp["KAFKA_BROKERS"], "localhost:9092")
         repo, cmd = next((repo, cmd) for b, repo, cmd, _ in services if b == "nip")
