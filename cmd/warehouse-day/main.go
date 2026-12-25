@@ -80,6 +80,10 @@ type config struct {
 	wesPickPath string
 	reportDir   string
 	seed        int64
+	// scheduledShiftID is the workforce-scheduling scheduled_shift_id the
+	// scenario plans against, next to the legacy shift id (scheduled_shift.go).
+	// Empty (the default) is the legacy day: no service is offered the key.
+	scheduledShiftID string
 }
 
 func envOr(k, def string) string {
@@ -132,6 +136,7 @@ func loadConfig() config {
 	flag.StringVar(&c.wesPickPath, "wes-pick-path", envOr("DAY_WES_PICK_PATH", "PICK"), "WES work pool for PICK work (the pathId order-management stamps on order lines: the catalogue path id, PICK — see ADR 0013)")
 	flag.StringVar(&c.buildingID, "building", envOr("DAY_BUILDING", "SIM1"), "workforce-management building id")
 	flag.StringVar(&c.reportDir, "report-dir", envOr("DAY_REPORT_DIR", "run"), "where the JSON audit report is written")
+	flag.StringVar(&c.scheduledShiftID, "scheduled-shift-id", envOr("DAY_SCHEDULED_SHIFT_ID", ""), "OPTIONAL workforce-scheduling scheduled_shift_id the labour plan names next to the legacy shift id (warehouse-planning ADR 0029); empty = the legacy day, no key sent")
 	flag.Int64Var(&c.seed, "seed", int64(envInt("DAY_SEED", 0)), "random seed (0 = time based)")
 	flag.Parse()
 	if *brokers != "" {
@@ -244,6 +249,12 @@ func main() {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "warehouse-day: refusing to run:", err)
 		os.Exit(2)
+	}
+	if cfg.scheduledShiftID != "" {
+		if err := validScheduledShiftID(cfg.scheduledShiftID); err != nil {
+			fmt.Fprintln(os.Stderr, "warehouse-day: refusing to run: -scheduled-shift-id:", err)
+			os.Exit(2)
+		}
 	}
 	fmt.Printf("warehouse-day: site %s (orders' fulfillmentSiteId), CPT schedule on %s\n", cfg.siteCode, cfg.cptSiteID)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

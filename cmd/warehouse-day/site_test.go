@@ -75,7 +75,11 @@ func TestDefaultsRunOnTheSimSite(t *testing.T) {
 	t.Setenv("DAY_CPT_SITE", "")
 	t.Setenv("DAY_STOREFRONT_SITE_FIXTURE", "")
 	t.Setenv("DEFAULT_SITE_ID", "site-1")
+	t.Setenv("DAY_SCHEDULED_SHIFT_ID", "")
 	cfg := loadConfig()
+	if cfg.scheduledShiftID != "" || newSim(cfg).scheduled != nil {
+		t.Fatalf("-scheduled-shift-id %q: the default day must name no scheduled shift", cfg.scheduledShiftID)
+	}
 	if cfg.siteCode != "SIM1" || cfg.cptSiteID != "SIM1" {
 		t.Fatalf("defaults: -site %q -cpt-site %q, want SIM1 for both", cfg.siteCode, cfg.cptSiteID)
 	}
