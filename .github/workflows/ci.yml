@@ -71,6 +71,13 @@ jobs:
           go vet ./...
           go test -c -o /dev/null ./...
 
+      # The scheduling journey cannot run here (workforce-scheduling is not released and the suite needs a live
+      # fleet), but its feature must stay bound to its step definitions: every step defined once, no dead
+      # definition, the captured arguments the ones the function takes. E2E_UNIT_ONLY=1 makes TestMain run the
+      # plain tests instead of the godog suite.
+      - name: Scheduling journey steps are all defined (offline)
+        run: E2E_UNIT_ONLY=1 go test -run '^TestSchedulingJourney' -count=1 .
+
   # The seeders are real binaries with their own tests: fixture validation, the whole
   # committed catalogue through the client against a contract fake of product-master (and of
   # inventory-storage, and of the storefront contexts for seed-storefront), and the
@@ -100,6 +107,9 @@ jobs:
       # a copy. This is what would have caught HELD_STOCK_EXCEPTIONS_CONSUMER_GROUP
       # and PROCESS_FLOW_CONSUMER_GROUP before the 2026-11-30 weekly run.
       - run: python3 scripts/test_check_required_env.py
+      # The producer-example gate of the scheduling journey (scripts/check-journey-examples.py): unit-tested offline
+      # here, run against the siblings' develop below.
+      - run: python3 scripts/test_check_journey_examples.py
       - name: Check out every sibling service the harness starts (develop)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -110,6 +120,11 @@ jobs:
           done
       - name: Harness env covers every required variable of every started service
         run: python3 scripts/check-required-env.py --ref HEAD
+      # The journey asserts on the producers' messages and proves its expectations against the producers' own
+      # examples recorded in internal/schedjourney/testdata: a producer that changed one of them (or its key
+      # statement) makes the recording stale, and the fix is to re-record and read the diff.
+      - name: Journey examples equal the producers' develop
+        run: python3 scripts/check-journey-examples.py
       # The coverage-inventory sensor (scripts/check-coverage-manifest.py, unit-tested
       # offline by `make check`): coverage.yaml must declare exactly the surfaces the
       # deployment registry (warehouse-infra terraform/apps.yaml) deploys and list every

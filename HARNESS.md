@@ -38,6 +38,7 @@ harness-template: v4
 | E2E Behaviour: `bootstrap-scenario`, `inter-warehouse-transfer-scenario`, `inbound-receiving-scenario`, `slotting-optimization-scenario`, `returns-exceptions-scenario`, `yard-journey-scenario` (real multi-repo checkout, real Kafka and Postgres) | `.github/workflows/e2e-behaviour.yml` | weekly (Mon 07:00 UTC) + manual | scheduled signal; `bootstrap-scenario` opens/closes a `harness:red` issue via `red_issue.py` |
 | CodeQL (Go) | `.github/workflows/codeql.yml` | PR, push, weekly | yes |
 | The full godog suite (`bash scripts/04-run-tests.sh`, `make run`) | local only | before merging a scenario change | by hand |
+| The scheduling journey (`GODOG_TAGS=@scheduling-journey bash scripts/04-run-tests.sh`): a labour plan meets a published roster, a gap is filled by the proposal and a VET, the floor shows up, one associate is a no-show; steps bound offline by `make scheduling-journey-dry-run` (in `make check`), producer examples by `make journey-examples` (CI) | local only (workforce-scheduling is not released) | before merging a change to the contracts it crosses | by hand |
 | The equipment journey (`GODOG_TAGS=@equipment-journey bash scripts/04-run-tests.sh`): a level-6 pallet task waits for a reach truck, a cart pick does not | local only | before merging a change to the equipment rule or to the contracts it crosses | by hand |
 
 Local gates: `make check-fast` (fmt-check + vet; the agent Stop hook runs it), `make check` (adds
