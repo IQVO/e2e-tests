@@ -276,7 +276,7 @@ missing).
 ```bash
 cd e2e-tests
 bash scripts/02-up-infra.sh      # Postgres (19 instances, this repo) + shared Kafka; pre-creates every topic (cmd/ensure-topics) so a fresh broker cannot lose the first publish or leave a consumer group unassigned
-bash scripts/01-build.sh         # builds all 28 binaries (20 HTTP incl. product-master, inbound-receiving, slotting-optimization, network-inventory-planning, warehouse-planning, dock-scheduling, yard-management + its relay, outbound-shipping + 7 MCP + ops-agent)
+bash scripts/01-build.sh         # builds all 29 binaries (21 HTTP incl. product-master, inbound-receiving, slotting-optimization, network-inventory-planning, warehouse-planning, dock-scheduling, yard-management + its relay, outbound-shipping, equipment-management + 7 MCP + ops-agent)
 bash scripts/03-up-services.sh   # starts them as background processes (the env of each lives in scripts/services.sh; dock-scheduling, yard-management and its relay right after product-master, before inbound-receiving; slotting-optimization and returns before inventory-storage; NIP and exception-management late; outbound-shipping last)
 bash scripts/04-run-tests.sh     # runs the default godog suite (excludes @soak)
 GODOG_TAGS=@product-master bash scripts/04-run-tests.sh  # just the product-master scenario

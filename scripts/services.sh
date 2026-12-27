@@ -208,6 +208,23 @@ up_wes() {
   wait_for_http "${WES_BASE_URL}/healthz"
 }
 
+# equipment-management: cmd/api, migrations embedded, no MIGRATIONS_PATH. It relays its transactional
+# outbox in this process to warehouse.equipment-management.events (created by cmd/ensure-topics) and consumes
+# nothing, so there is no consumer group to set (its licence feed is not built yet). SHUTDOWN_DRAIN_DELAY=0 so
+# stop_service's bounded wait is not spent idling on the default 5s readiness drain.
+up_equipment_management() {
+  log "starting equipment-management on ${EQUIPMENT_BASE_URL}"
+  start_service equipment-management "${BIN_DIR}/equipment-management" \
+    HTTP_ADDR=":${EQUIPMENT_HTTP_PORT}" \
+    DATABASE_URL="${EQUIPMENT_DB_URL}" \
+    PGPASSWORD="equipment_management" \
+    KAFKA_BROKERS="${KAFKA_BROKERS}" \
+    OUTBOX_RELAY_INTERVAL="500ms" \
+    SHUTDOWN_DRAIN_DELAY=0 \
+    LOG_LEVEL=info
+  wait_for_http "${EQUIPMENT_BASE_URL}/healthz"
+}
+
 # fulfillment-execution's main() hardcodes postgres.Migrate(databaseURL,
 # "migrations") -- a relative path, unlike the other services which read
 # MIGRATIONS_PATH from the environment -- so it must be launched with its CWD
@@ -217,6 +234,13 @@ up_wes() {
 # (a BREAK_CASE task completes through inventory-storage). CLAIM_REQUIRES_CHECKIN
 # runs the suite under the production rule (ADR 0071): work is claimed only at
 # a checked-in station, so every scenario that claims checks its station in.
+# EQUIPMENT_REQUIREMENTS runs the equipment rule (ADR 0072) as env.sh sets it (`on`): the layout and
+# equipment copies are filled from warehouse.facility.events and warehouse.equipment-management.events by
+# two consumers with per-run groups, a task created from a work release is stamped with the equipment its
+# aisle's access profile demands, and a claim is matched against the occupant's equipment grants. With no
+# site allow-list the rule is global and stays inert for every journey that never declares an access
+# profile. EQUIPMENT_WAIT_GRACE is 1s so the wait sweep (POST /equipment-wait-sweeps) can report a stalled
+# task inside a scenario.
 up_execution() {
   log "starting fulfillment-execution on ${FULFILLMENT_BASE_URL}"
   start_service_in execution "${FULFILLMENT_REPO}" "${BIN_DIR}/execution" \
@@ -233,6 +257,10 @@ up_execution() {
     TASK_INTERLEAVING_CONSUMER_GROUP="${FULFILLMENT_TASK_INTERLEAVING_CONSUMER_GROUP}" \
     INVENTORY_STORAGE_BASE_URL="${INVENTORY_BASE_URL}" \
     PATH_CATALOGUE_SOURCE=kafka \
+    EQUIPMENT_REQUIREMENTS="${FULFILLMENT_EQUIPMENT_REQUIREMENTS}" \
+    EQUIPMENT_WAIT_GRACE="${FULFILLMENT_EQUIPMENT_WAIT_GRACE}" \
+    FACILITY_LAYOUT_CONSUMER_GROUP="${FULFILLMENT_FACILITY_LAYOUT_CONSUMER_GROUP}" \
+    EQUIPMENT_CONSUMER_GROUP="${FULFILLMENT_EQUIPMENT_CONSUMER_GROUP}" \
     LOG_LEVEL=info
   wait_for_http "${FULFILLMENT_BASE_URL}/healthz"
 }

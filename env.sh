@@ -124,6 +124,12 @@ YARD_REPO="${REPOS_ROOT}/yard-management"
 # outbound-shipping (WMS-tier outbound loads, ship-confirm follows the physical
 # departure; its ADR 0001/0002). cmd/api relays its outbox in-process.
 OUTBOUND_SHIPPING_REPO="${REPOS_ROOT}/outbound-shipping"
+# equipment-management (WMS-tier operator-handled equipment: which units exist, whether each is fit to use
+# and who is signed on to it; its ADR 0001/0002). cmd/api serves REST and relays its outbox inline to
+# warehouse.equipment-management.events; it keeps no consumer, so it has no consumer group of its own.
+# fulfillment-execution reads that topic (and facility-layout's) into local copies, see the
+# FULFILLMENT_* equipment variables below.
+EQUIPMENT_REPO="${REPOS_ROOT}/equipment-management"
 
 BIN_DIR="${WORKSPACE_ROOT}/bin"
 LOG_DIR="${WORKSPACE_ROOT}/logs"
@@ -174,6 +180,8 @@ DOCK_SCHEDULING_HTTP_PORT=8112
 YARD_HTTP_PORT=8113
 YARD_RELAY_HEALTH_PORT=8114
 OUTBOUND_SHIPPING_HTTP_PORT=8115
+# equipment-management -- the next free slot after outbound-shipping's :8115.
+EQUIPMENT_HTTP_PORT=8116
 
 FACILITY_BASE_URL="http://localhost:${FACILITY_HTTP_PORT}"
 INVENTORY_BASE_URL="http://localhost:${INVENTORY_HTTP_PORT}"
@@ -195,6 +203,7 @@ DOCK_SCHEDULING_BASE_URL="http://localhost:${DOCK_SCHEDULING_HTTP_PORT}"
 YARD_BASE_URL="http://localhost:${YARD_HTTP_PORT}"
 YARD_RELAY_BASE_URL="http://localhost:${YARD_RELAY_HEALTH_PORT}"
 OUTBOUND_SHIPPING_BASE_URL="http://localhost:${OUTBOUND_SHIPPING_HTTP_PORT}"
+EQUIPMENT_BASE_URL="http://localhost:${EQUIPMENT_HTTP_PORT}"
 
 # ---- MCP ports (each context's Streamable-HTTP MCP server, cmd/mcp,
 #      alongside its HTTP service above) ----------------------------
@@ -336,6 +345,9 @@ EXCEPTIONS_DB_URL="postgres://exception_management@localhost:5456/exception_mana
 DOCK_SCHEDULING_DB_URL="postgres://dock_scheduling@localhost:5457/dock_scheduling?sslmode=disable"
 YARD_DB_URL="postgres://yard_management@localhost:5458/yard_management?sslmode=disable"
 OUTBOUND_SHIPPING_DB_URL="postgres://outbound_shipping@localhost:5459/outbound_shipping?sslmode=disable"
+# equipment-management -- next free slot after outbound-shipping's :5459. It ships no docker-compose of its
+# own; user/db "equipment_management" follow the fleet's <context> naming. Migrations are embedded.
+EQUIPMENT_DB_URL="postgres://equipment_management@localhost:5460/equipment_management?sslmode=disable"
 
 # ---- Kafka: single broker platform-wide, owned by the warehouse-infra
 #      kind cluster and exposed to the host at localhost:9092 via a
@@ -555,6 +567,20 @@ EXCEPTIONS_ASRS_CONTROL_CONSUMER_GROUP="exception-management-asrs-control-${E2E_
 # matchPrefix `pick`); the dispatch leg's is `dispatch-transfer` (the
 # DISPATCH family this harness's catalogue fixture adds). NIP has no
 # default for the pick path: unset, POST /v1/transfer-approvals answers 503.
+# fulfillment-execution's equipment rule (its ADR 0072): `on` derives the equipment a task needs from
+# facility-layout's aisle access profiles when the task is created, and a claim then matches those needs against
+# the registered capabilities plus the grants of the equipment the station's occupant signed on to
+# (equipment-management). The rule is global here, with no site allow-list, and the other journeys stay
+# unchanged because a need exists only where an aisle declared an access profile, which only the equipment
+# journey does (on a run-scoped site): no profile, no derived need, and a claim answers as before. Set it to
+# `off` to run the harness with the rule unplugged (the equipment journey then fails at its first step).
+# EQUIPMENT_WAIT_GRACE is 1s so the wait sweep can report a stalled task inside a scenario's bounded wait
+# (its default is five minutes). Both consumer groups are per run, like every other group.
+FULFILLMENT_EQUIPMENT_REQUIREMENTS="${FULFILLMENT_EQUIPMENT_REQUIREMENTS:-on}"
+FULFILLMENT_EQUIPMENT_WAIT_GRACE="${FULFILLMENT_EQUIPMENT_WAIT_GRACE:-1s}"
+FULFILLMENT_FACILITY_LAYOUT_CONSUMER_GROUP="fulfillment-execution-facility-layout-${E2E_CONSUMER_GROUP_SUFFIX}"
+FULFILLMENT_EQUIPMENT_CONSUMER_GROUP="fulfillment-execution-equipment-${E2E_CONSUMER_GROUP_SUFFIX}"
+
 NIP_TRANSFER_PICK_PATH_ID="pick-transfer"
 NIP_TRANSFER_DISPATCH_PATH_ID="dispatch-transfer"
 # NIP refuses to plan from a single stale fact, anywhere in its read models
