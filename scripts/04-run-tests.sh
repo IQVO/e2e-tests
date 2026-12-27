@@ -7,6 +7,12 @@
 # everything lives.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# The consumer groups env.sh names embed a suffix derived per invocation; the fleet this run drives was started
+# by scripts/03-up-services.sh with the suffix it recorded, so take that one (an exported value wins).
+if [[ -z "${E2E_CONSUMER_GROUP_SUFFIX:-}" && -f "${SCRIPT_DIR}/../run/consumer-group-suffix" ]]; then
+  E2E_CONSUMER_GROUP_SUFFIX="$(cat "${SCRIPT_DIR}/../run/consumer-group-suffix")"
+  export E2E_CONSUMER_GROUP_SUFFIX
+fi
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/lib.sh"
 
@@ -31,6 +37,10 @@ export RETURNS_BASE_URL EXCEPTIONS_BASE_URL
 # facility-layout, product-master and inbound-receiving URLs exported above (the
 # broker it reads is KAFKA_BROKERS, exported with the transfer vars).
 export DOCK_SCHEDULING_BASE_URL YARD_BASE_URL OUTBOUND_SHIPPING_BASE_URL
+# equipment_journey.feature: equipment-management's URL, and the per-run consumer group of fulfillment-execution's
+# facility-layout consumer (the scenario waits for that group's committed offsets to pass the layout facts it
+# declared, the lag check before a task is created: a need is derived once, at creation).
+export EQUIPMENT_BASE_URL FULFILLMENT_FACILITY_LAYOUT_CONSUMER_GROUP
 
 # The *_DB_URL values above deliberately carry NO password in the URL
 # itself (see env.sh's own comment) -- e2e_test.go's dbOpen helper fills

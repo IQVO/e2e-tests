@@ -12,4 +12,5 @@ source "${SCRIPT_DIR}/lib.sh"
 for service in equipment-management outbound-shipping yard-relay yard-management dock-scheduling ops-agent workforce-mcp execution-mcp wes-mcp inventory-mcp facility-mcp labor-mcp order-mcp nip planning network order workforce labor execution wes inventory slotting-optimization inbound-receiving product-master facility process-path exceptions returns; do
   stop_service "${service}"
 done
+rm -f "${RUN_DIR}/consumer-group-suffix"
 ok "e2e service processes stopped"

@@ -198,6 +198,12 @@ source "${SCRIPT_DIR}/lib.sh"
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/services.sh"
 
+# The per-run Kafka consumer group suffix env.sh derived for these processes is recorded, so scripts/04-run-tests.sh
+# (a separate process, which would derive another suffix) can name the groups of the consumers started here:
+# equipment_journey.feature waits for fulfillment-execution's facility-layout consumer to apply a layout.
+mkdir -p "${RUN_DIR}"
+printf '%s\n' "${E2E_CONSUMER_GROUP_SUFFIX}" > "${RUN_DIR}/consumer-group-suffix"
+
 # The environment of every service lives in services.sh (one up_<service>
 # function each, shared with the CI workflow); this script only fixes the
 # dependency order described in the header above.
