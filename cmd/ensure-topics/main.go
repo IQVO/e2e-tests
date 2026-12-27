@@ -125,6 +125,18 @@ var topics = []string{
 	"retailnetwork.vendor-connectivity.events",
 	"retailnetwork.offer-availability.events",
 	"retailnetwork.customer-ordering.events",
+	// The retail order chain (features/delivery_change.feature, disruption.feature): what
+	// offer-availability, vendor-connectivity, delivery-promise, order-sourcing and
+	// customer-ordering publish besides the events above, and the topics they only consume.
+	"retailnetwork.delivery-promise.events",
+	"retailnetwork.delivery-promise.analytics",
+	"retailnetwork.order-sourcing.analytics",
+	"retailnetwork.customer-ordering.analytics",
+	"retailnetwork.vendor-connectivity.analytics",
+	"retailnetwork.offer-availability.analytics",
+	"retailnetwork.node-performance.events",
+	"retailnetwork.seller-inbound.events",
+	"retailnetwork.customer-returns.events",
 }
 
 const leaderWait = 30 * time.Second

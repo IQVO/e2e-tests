@@ -612,3 +612,106 @@ up_last_mile() {
     LOG_LEVEL=info
   wait_for_http "${LAST_MILE_BASE_URL}/healthz"
 }
+
+# The retail order chain (checkout, quote, sourcing, purchase order) that the delivery change and
+# disruption scenarios drive. No credentials anywhere.
+
+up_offer_availability() {
+  log "starting offer-availability on ${OFFER_AVAILABILITY_BASE_URL}"
+  start_service offer-availability "${BIN_DIR}/offer-availability" \
+    HTTP_ADDR=":${OFFER_AVAILABILITY_HTTP_PORT}" \
+    KAFKA_BROKERS="${KAFKA_BROKERS}" \
+    DATABASE_URL="${OFFER_AVAILABILITY_DB_URL}" \
+    PGPASSWORD="offer_availability" \
+    NODE_TOPOLOGY_CONSUMER_GROUP="${OA_NODE_TOPOLOGY_GROUP}" \
+    SELLER_INBOUND_CONSUMER_GROUP="${OA_SELLER_INBOUND_GROUP}" \
+    CUSTOMER_RETURNS_CONSUMER_GROUP="${OA_CUSTOMER_RETURNS_GROUP}" \
+    OUTBOX_RELAY_INTERVAL="500ms" \
+    SHUTDOWN_DRAIN_DELAY=0 \
+    LOG_LEVEL=info
+  wait_for_http "${OFFER_AVAILABILITY_BASE_URL}/healthz"
+}
+
+# NODE_PERFORMANCE_URL is mandatory at boot and only read by the scorecard route, which no
+# scenario calls: it points at a closed port.
+up_vendor_connectivity() {
+  log "starting vendor-connectivity on ${VENDOR_CONNECTIVITY_BASE_URL}"
+  start_service vendor-connectivity "${BIN_DIR}/vendor-connectivity" \
+    HTTP_ADDR=":${VENDOR_CONNECTIVITY_HTTP_PORT}" \
+    KAFKA_BROKERS="${KAFKA_BROKERS}" \
+    DATABASE_URL="${VENDOR_CONNECTIVITY_DB_URL}" \
+    PGPASSWORD="vendor_connectivity" \
+    NODE_CONSUMER_GROUP="${VC_NODE_GROUP}" \
+    LISTING_CONSUMER_GROUP="${VC_LISTING_GROUP}" \
+    SOURCING_CONSUMER_GROUP="${VC_SOURCING_GROUP}" \
+    INBOUND_CONSUMER_GROUP="${VC_INBOUND_GROUP}" \
+    PACKAGING_CONSUMER_GROUP="${VC_PACKAGING_GROUP}" \
+    CUSTOMER_RETURNS_CONSUMER_GROUP="${VC_CUSTOMER_RETURNS_GROUP}" \
+    NODE_TOPOLOGY_URL="${NETWORK_NODE_TOPOLOGY_BASE_URL}" \
+    OFFER_AVAILABILITY_URL="${OFFER_AVAILABILITY_BASE_URL}" \
+    SHIPPING_AND_TRACKING_URL="${SHIPPING_TRACKING_BASE_URL}" \
+    NODE_PERFORMANCE_URL="http://localhost:1" \
+    SUBMISSION_POLL_INTERVAL="200ms" \
+    OUTBOX_RELAY_INTERVAL="500ms" \
+    SHUTDOWN_DRAIN_DELAY=0 \
+    LOG_LEVEL=info
+  wait_for_http "${VENDOR_CONNECTIVITY_BASE_URL}/healthz"
+}
+
+up_delivery_promise() {
+  log "starting delivery-promise on ${DELIVERY_PROMISE_BASE_URL}"
+  start_service delivery-promise "${BIN_DIR}/delivery-promise" \
+    HTTP_ADDR=":${DELIVERY_PROMISE_HTTP_PORT}" \
+    KAFKA_BROKERS="${KAFKA_BROKERS}" \
+    DATABASE_URL="${DELIVERY_PROMISE_DB_URL}" \
+    PGPASSWORD="delivery_promise" \
+    DELIVERY_PROMISE_CONSUMER_GROUP="${DP_GROUP}" \
+    SWEEP_INTERVAL="1s" \
+    OUTBOX_RELAY_INTERVAL="500ms" \
+    SHUTDOWN_DRAIN_DELAY=0 \
+    LOG_LEVEL=info
+  wait_for_http "${DELIVERY_PROMISE_BASE_URL}/healthz"
+}
+
+up_order_sourcing() {
+  log "starting order-sourcing on ${ORDER_SOURCING_BASE_URL}"
+  start_service order-sourcing "${BIN_DIR}/order-sourcing" \
+    HTTP_ADDR=":${ORDER_SOURCING_HTTP_PORT}" \
+    KAFKA_BROKERS="${KAFKA_BROKERS}" \
+    DATABASE_URL="${ORDER_SOURCING_DB_URL}" \
+    PGPASSWORD="order_sourcing" \
+    CUSTOMER_ORDERING_CONSUMER_GROUP="${OS_CUSTOMER_ORDERING_GROUP}" \
+    DELIVERY_PROMISE_CONSUMER_GROUP="${OS_DELIVERY_PROMISE_GROUP}" \
+    LAST_MILE_DELIVERY_CONSUMER_GROUP="${OS_LAST_MILE_DELIVERY_GROUP}" \
+    LINEHAUL_TRANSPORTATION_CONSUMER_GROUP="${OS_LINEHAUL_TRANSPORTATION_GROUP}" \
+    NODE_PERFORMANCE_CONSUMER_GROUP="${OS_NODE_PERFORMANCE_GROUP}" \
+    NODE_TOPOLOGY_CONSUMER_GROUP="${OS_NODE_TOPOLOGY_GROUP}" \
+    OFFER_AVAILABILITY_CONSUMER_GROUP="${OS_OFFER_AVAILABILITY_GROUP}" \
+    SHIPPING_AND_TRACKING_CONSUMER_GROUP="${OS_SHIPPING_AND_TRACKING_GROUP}" \
+    VENDOR_CONNECTIVITY_CONSUMER_GROUP="${OS_VENDOR_CONNECTIVITY_GROUP}" \
+    SWEEP_INTERVAL="1s" \
+    OUTBOX_RELAY_INTERVAL="500ms" \
+    SHUTDOWN_DRAIN_DELAY=0 \
+    LOG_LEVEL=info
+  wait_for_http "${ORDER_SOURCING_BASE_URL}/healthz"
+}
+
+# DELIVERY_CHANGE_POLICY=later-day is EP-10's switch (customer-ordering ADR 0023).
+up_customer_ordering() {
+  log "starting customer-ordering on ${CUSTOMER_ORDERING_BASE_URL}"
+  start_service customer-ordering "${BIN_DIR}/customer-ordering" \
+    HTTP_ADDR=":${CUSTOMER_ORDERING_HTTP_PORT}" \
+    KAFKA_BROKERS="${KAFKA_BROKERS}" \
+    DATABASE_URL="${CUSTOMER_ORDERING_DB_URL}" \
+    PGPASSWORD="customer_ordering" \
+    DELIVERY_PROMISE_CONSUMER_GROUP="${CO_DELIVERY_PROMISE_GROUP}" \
+    ORDER_SOURCING_CONSUMER_GROUP="${CO_ORDER_SOURCING_GROUP}" \
+    SHIPPING_CONSUMER_GROUP="${CO_SHIPPING_GROUP}" \
+    LAST_MILE_CONSUMER_GROUP="${CO_LAST_MILE_GROUP}" \
+    DELIVERY_PROMISE_URL="${DELIVERY_PROMISE_BASE_URL}" \
+    DELIVERY_CHANGE_POLICY="later-day" \
+    OUTBOX_RELAY_INTERVAL="500ms" \
+    SHUTDOWN_DRAIN_DELAY=0 \
+    LOG_LEVEL=info
+  wait_for_http "${CUSTOMER_ORDERING_BASE_URL}/healthz"
+}

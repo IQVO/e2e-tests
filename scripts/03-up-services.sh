@@ -234,7 +234,13 @@ up_linehaul
 up_shipping_tracking
 up_last_mile
 
-log "all 25 processes up and healthy (24 services + the yard outbox relay)"
+up_offer_availability
+up_vendor_connectivity
+up_delivery_promise
+up_order_sourcing
+up_customer_ordering
+
+log "all 30 processes up and healthy (29 services + the yard outbox relay)"
 printf '  %-24s %s\n' process-path-management "${PROCESS_PATH_BASE_URL}"
 printf '  %-24s %s\n' facility-layout        "${FACILITY_BASE_URL}"
 printf '  %-24s %s\n' product-master         "${PRODUCT_MASTER_BASE_URL}"
@@ -260,6 +266,11 @@ printf '  %-24s %s\n' node-topology          "${NETWORK_NODE_TOPOLOGY_BASE_URL}"
 printf '  %-24s %s\n' linehaul-transportation "${LINEHAUL_BASE_URL}"
 printf '  %-24s %s\n' shipping-and-tracking  "${SHIPPING_TRACKING_BASE_URL}"
 printf '  %-24s %s\n' last-mile-delivery     "${LAST_MILE_BASE_URL}"
+printf '  %-24s %s\n' offer-availability "${OFFER_AVAILABILITY_BASE_URL}"
+printf '  %-24s %s\n' vendor-connectivity "${VENDOR_CONNECTIVITY_BASE_URL}"
+printf '  %-24s %s\n' delivery-promise "${DELIVERY_PROMISE_BASE_URL}"
+printf '  %-24s %s\n' order-sourcing "${ORDER_SOURCING_BASE_URL}"
+printf '  %-24s %s\n' customer-ordering "${CUSTOMER_ORDERING_BASE_URL}"
 
 # --- MCP servers (cmd/mcp), one per context, pointed at the SAME
 # Postgres each HTTP service above just started against — so a fact an

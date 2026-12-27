@@ -113,6 +113,18 @@ returns/exceptions three):
   first offer expires by the service's own sweep, about 90 s) or none is left.
   Services: `:8117`-`:8120`, Postgres `:5461`-`:5464`. The one stub is
   customer-ordering's ship-to route, served by the godog process on `:8121`.
+- **`features/delivery_change.feature`** (`@retail @ep10`, two) and
+  **`features/disruption.feature`** (`@retail @ep11`, two) — the network tier
+  plus the retail order chain: a vendor fulfilment centre with stock, a
+  shopper's checkout, order-sourcing's release, the vendor's acceptance and
+  label. EP-10: a group moved to the next day before arrival gets its promise
+  revised (`CUSTOMER_REQUESTED`) and its package waits in that day's wave; once
+  the package is at the station the change is refused. EP-11: a strike on a lane
+  makes the quote a day later, puts the crossing promise at risk and its ending
+  clears it; order-sourcing avoids a disrupted fulfilment centre only with
+  `avoidDisrupted`. Services add `:8131`-`:8135`, Postgres `:5471`-`:5475`.
+  The scenarios publish the fleet-wide promise, notice and sourcing policies.
+
 - **`features/yard_journey.feature`** (`@yard-journey`, three scenarios) — one
   trailer's visit across facility-layout, inbound-receiving, dock-scheduling and
   yard-management (plus outbound-shipping), which never call one another and

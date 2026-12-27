@@ -226,6 +226,23 @@ SHIPPING_TRACKING_BASE_URL="http://localhost:${SHIPPING_TRACKING_HTTP_PORT}"
 LAST_MILE_BASE_URL="http://localhost:${LAST_MILE_HTTP_PORT}"
 SHIP_TO_STUB_URL="http://localhost:${SHIP_TO_STUB_PORT}"
 
+# ---- retail order chain (features/delivery_change.feature, disruption.feature)
+OFFER_AVAILABILITY_REPO="${REPOS_ROOT}/offer-availability"
+OFFER_AVAILABILITY_HTTP_PORT=8131
+OFFER_AVAILABILITY_BASE_URL="http://localhost:${OFFER_AVAILABILITY_HTTP_PORT}"
+VENDOR_CONNECTIVITY_REPO="${REPOS_ROOT}/vendor-connectivity"
+VENDOR_CONNECTIVITY_HTTP_PORT=8132
+VENDOR_CONNECTIVITY_BASE_URL="http://localhost:${VENDOR_CONNECTIVITY_HTTP_PORT}"
+DELIVERY_PROMISE_REPO="${REPOS_ROOT}/delivery-promise"
+DELIVERY_PROMISE_HTTP_PORT=8133
+DELIVERY_PROMISE_BASE_URL="http://localhost:${DELIVERY_PROMISE_HTTP_PORT}"
+ORDER_SOURCING_REPO="${REPOS_ROOT}/order-sourcing"
+ORDER_SOURCING_HTTP_PORT=8134
+ORDER_SOURCING_BASE_URL="http://localhost:${ORDER_SOURCING_HTTP_PORT}"
+CUSTOMER_ORDERING_REPO="${REPOS_ROOT}/customer-ordering"
+CUSTOMER_ORDERING_HTTP_PORT=8135
+CUSTOMER_ORDERING_BASE_URL="http://localhost:${CUSTOMER_ORDERING_HTTP_PORT}"
+
 # ---- MCP ports (each context's Streamable-HTTP MCP server, cmd/mcp,
 #      alongside its HTTP service above) ----------------------------
 FACILITY_MCP_PORT=8091
@@ -605,6 +622,36 @@ LAST_MILE_LINEHAUL_CONSUMER_GROUP="last-mile-delivery-linehaul-${E2E_CONSUMER_GR
 LAST_MILE_NODE_TOPOLOGY_CONSUMER_GROUP="last-mile-delivery-node-topology-${E2E_CONSUMER_GROUP_SUFFIX}"
 LAST_MILE_SHIPPING_CONSUMER_GROUP="last-mile-delivery-shipping-${E2E_CONSUMER_GROUP_SUFFIX}"
 LAST_MILE_CUSTOMER_ORDERING_CONSUMER_GROUP="last-mile-delivery-customer-ordering-${E2E_CONSUMER_GROUP_SUFFIX}"
+
+# retail order chain: DSNs and per-run consumer groups.
+OFFER_AVAILABILITY_DB_URL="postgres://offer_availability@localhost:5471/offer_availability?sslmode=disable"
+VENDOR_CONNECTIVITY_DB_URL="postgres://vendor_connectivity@localhost:5472/vendor_connectivity?sslmode=disable"
+DELIVERY_PROMISE_DB_URL="postgres://delivery_promise@localhost:5473/delivery_promise?sslmode=disable"
+ORDER_SOURCING_DB_URL="postgres://order_sourcing@localhost:5474/order_sourcing?sslmode=disable"
+CUSTOMER_ORDERING_DB_URL="postgres://customer_ordering@localhost:5475/customer_ordering?sslmode=disable"
+OA_NODE_TOPOLOGY_GROUP="offer-availability-node-topology-${E2E_CONSUMER_GROUP_SUFFIX}"
+OA_SELLER_INBOUND_GROUP="offer-availability-seller-inbound-${E2E_CONSUMER_GROUP_SUFFIX}"
+OA_CUSTOMER_RETURNS_GROUP="offer-availability-customer-returns-${E2E_CONSUMER_GROUP_SUFFIX}"
+VC_NODE_GROUP="vendor-connectivity-node-${E2E_CONSUMER_GROUP_SUFFIX}"
+VC_LISTING_GROUP="vendor-connectivity-listing-${E2E_CONSUMER_GROUP_SUFFIX}"
+VC_SOURCING_GROUP="vendor-connectivity-sourcing-${E2E_CONSUMER_GROUP_SUFFIX}"
+VC_INBOUND_GROUP="vendor-connectivity-inbound-${E2E_CONSUMER_GROUP_SUFFIX}"
+VC_PACKAGING_GROUP="vendor-connectivity-packaging-${E2E_CONSUMER_GROUP_SUFFIX}"
+VC_CUSTOMER_RETURNS_GROUP="vendor-connectivity-customer-returns-${E2E_CONSUMER_GROUP_SUFFIX}"
+DP_GROUP="delivery-promise-${E2E_CONSUMER_GROUP_SUFFIX}"
+OS_CUSTOMER_ORDERING_GROUP="order-sourcing-customer-ordering-${E2E_CONSUMER_GROUP_SUFFIX}"
+OS_DELIVERY_PROMISE_GROUP="order-sourcing-delivery-promise-${E2E_CONSUMER_GROUP_SUFFIX}"
+OS_LAST_MILE_DELIVERY_GROUP="order-sourcing-last-mile-delivery-${E2E_CONSUMER_GROUP_SUFFIX}"
+OS_LINEHAUL_TRANSPORTATION_GROUP="order-sourcing-linehaul-transportation-${E2E_CONSUMER_GROUP_SUFFIX}"
+OS_NODE_PERFORMANCE_GROUP="order-sourcing-node-performance-${E2E_CONSUMER_GROUP_SUFFIX}"
+OS_NODE_TOPOLOGY_GROUP="order-sourcing-node-topology-${E2E_CONSUMER_GROUP_SUFFIX}"
+OS_OFFER_AVAILABILITY_GROUP="order-sourcing-offer-availability-${E2E_CONSUMER_GROUP_SUFFIX}"
+OS_SHIPPING_AND_TRACKING_GROUP="order-sourcing-shipping-and-tracking-${E2E_CONSUMER_GROUP_SUFFIX}"
+OS_VENDOR_CONNECTIVITY_GROUP="order-sourcing-vendor-connectivity-${E2E_CONSUMER_GROUP_SUFFIX}"
+CO_DELIVERY_PROMISE_GROUP="customer-ordering-delivery-promise-${E2E_CONSUMER_GROUP_SUFFIX}"
+CO_ORDER_SOURCING_GROUP="customer-ordering-order-sourcing-${E2E_CONSUMER_GROUP_SUFFIX}"
+CO_SHIPPING_GROUP="customer-ordering-shipping-${E2E_CONSUMER_GROUP_SUFFIX}"
+CO_LAST_MILE_GROUP="customer-ordering-last-mile-${E2E_CONSUMER_GROUP_SUFFIX}"
 
 # ---- inter-warehouse transfer saga configuration --------------------
 # The pick leg's path is `pick-transfer` (inside the existing PICK family,

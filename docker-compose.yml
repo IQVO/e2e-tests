@@ -483,6 +483,101 @@ services:
       timeout: 3s
       retries: 20
 
+  # retail order chain (offer-availability); migrations are embedded in its binary.
+  postgres-offer-availability:
+    image: postgres:16
+    container_name: e2e-postgres-offer-availability
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: offer_availability
+      POSTGRES_PASSWORD: offer_availability
+      POSTGRES_DB: offer_availability
+    ports:
+      - "5471:5432"
+    volumes:
+      - e2e_offer_availability_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U offer_availability -d offer_availability"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # retail order chain (vendor-connectivity); migrations are embedded in its binary.
+  postgres-vendor-connectivity:
+    image: postgres:16
+    container_name: e2e-postgres-vendor-connectivity
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: vendor_connectivity
+      POSTGRES_PASSWORD: vendor_connectivity
+      POSTGRES_DB: vendor_connectivity
+    ports:
+      - "5472:5432"
+    volumes:
+      - e2e_vendor_connectivity_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vendor_connectivity -d vendor_connectivity"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # retail order chain (delivery-promise); migrations are embedded in its binary.
+  postgres-delivery-promise:
+    image: postgres:16
+    container_name: e2e-postgres-delivery-promise
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: delivery_promise
+      POSTGRES_PASSWORD: delivery_promise
+      POSTGRES_DB: delivery_promise
+    ports:
+      - "5473:5432"
+    volumes:
+      - e2e_delivery_promise_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U delivery_promise -d delivery_promise"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # retail order chain (order-sourcing); migrations are embedded in its binary.
+  postgres-order-sourcing:
+    image: postgres:16
+    container_name: e2e-postgres-order-sourcing
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: order_sourcing
+      POSTGRES_PASSWORD: order_sourcing
+      POSTGRES_DB: order_sourcing
+    ports:
+      - "5474:5432"
+    volumes:
+      - e2e_order_sourcing_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U order_sourcing -d order_sourcing"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # retail order chain (customer-ordering); migrations are embedded in its binary.
+  postgres-customer-ordering:
+    image: postgres:16
+    container_name: e2e-postgres-customer-ordering
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: customer_ordering
+      POSTGRES_PASSWORD: customer_ordering
+      POSTGRES_DB: customer_ordering
+    ports:
+      - "5475:5432"
+    volumes:
+      - e2e_customer_ordering_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U customer_ordering -d customer_ordering"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
 volumes:
   e2e_facility_pg_data:
   e2e_inventory_pg_data:
@@ -508,3 +603,8 @@ volumes:
   e2e_linehaul_pg_data:
   e2e_shipping_tracking_pg_data:
   e2e_last_mile_pg_data:
+  e2e_offer_availability_pg_data:
+  e2e_vendor_connectivity_pg_data:
+  e2e_delivery_promise_pg_data:
+  e2e_order_sourcing_pg_data:
+  e2e_customer_ordering_pg_data:
