@@ -350,8 +350,9 @@ class HarnessRegistry(unittest.TestCase):
     def test_start_blocks_read_the_real_registry(self):
         services = cre.harness_services(ROOT)
         binaries = [b for b, _, _, _ in services]
-        self.assertEqual(len(binaries), 28)
+        self.assertEqual(len(binaries), 29)
         self.assertIn("exceptions", binaries)
+        self.assertIn("equipment-management", binaries)
         self.assertIn("planning", binaries)
         self.assertIn("yard-relay", binaries)
         self.assertIn("workforce-mcp", binaries)
@@ -381,8 +382,9 @@ class HarnessRegistry(unittest.TestCase):
 
     def test_list_repos_is_every_sibling_the_registry_needs(self):
         repos = cre.list_repos(ROOT)
-        self.assertEqual(len(repos), 20)
+        self.assertEqual(len(repos), 21)
         self.assertIn("exception-management", repos)
+        self.assertIn("equipment-management", repos)
         self.assertIn("warehouse-ops-agent", repos)
 
 

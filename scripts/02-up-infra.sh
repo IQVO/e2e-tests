@@ -6,7 +6,7 @@
 # directory), then waits for all of them to report healthy.
 #
 # Kafka itself is NOT started by this script (see below) -- it is owned by
-# the warehouse-infra kind cluster and exposed to the host at
+# the warehouse-infra k3s cluster and exposed to the host at
 # localhost:9092 via a Bitnami externalAccess NodePort (warehouse-infra
 # PR #6). This fleet runs exactly ONE Kafka broker platform-wide; the
 # docker-compose-based broker this script used to start
@@ -26,7 +26,7 @@ docker info >/dev/null 2>&1 || die "the Docker daemon is not reachable — start
 if nc -z "${KAFKA_BROKERS%%:*}" "${KAFKA_BROKERS##*:}" 2>/dev/null; then
   ok "Kafka broker reachable at ${KAFKA_BROKERS}"
 else
-  die "Kafka is not reachable at ${KAFKA_BROKERS}. This harness no longer starts its own broker -- bring up the warehouse-infra kind cluster first (cd ../warehouse-infra && scripts/up.sh), which exposes Kafka to the host on localhost:9092 via externalAccess, or point KAFKA_BROKERS at a throwaway broker you started yourself."
+  die "Kafka is not reachable at ${KAFKA_BROKERS}. This harness no longer starts its own broker -- bring up the warehouse-infra k3s cluster first and forward its Kafka to localhost:9092 (README, "Against the k3s cluster"), or point KAFKA_BROKERS at a throwaway broker you started yourself."
 fi
 wait_for_tcp "${KAFKA_BROKERS%%:*}" "${KAFKA_BROKERS##*:}" 30
 

@@ -20,7 +20,7 @@ bash scripts/05-down-services.sh
 `make up|run|soak|warehouse-day|down` wrap the same scripts.
 
 - One scenario: `GODOG_TAGS=@network-fulfillment bash scripts/04-run-tests.sh`. The `-godog.tags` flag is NOT wired; `TestMain` reads only `GODOG_TAGS` (default `~@soak`). Combine tags with `&&`. List real tags: `grep -n '^  @' features/*.feature`.
-- Kafka is NOT started by this repo: it is the warehouse-infra kind cluster's broker. `scripts/02-up-infra.sh` dies with a pointer if `localhost:9092` is down.
+- Kafka is NOT started by this repo: it is the warehouse-infra k3s cluster's broker. `scripts/02-up-infra.sh` dies with a pointer if `localhost:9092` is down.
 - Run from the REAL checkout `~/warehouse-systems/e2e-tests`. `env.sh` sets `REPOS_ROOT` to the parent of the directory it lives in, so from a `git worktree` (`.worktrees/e2e-tests-*`) every sibling-repo path is wrong and the build fails with "no such file or directory". If your real checkout is dirty, `git stash push -u` first, copy your changed files in, run, revert, `git stash pop`.
 - Never reuse a consumer group with the live cluster: `env.sh` derives `E2E_CONSUMER_GROUP_SUFFIX` per run. If a projection "never arrives" (`condition not met within 30s`), check `kafka-consumer-groups.sh --describe --group <group>`: an in-cluster pod in CONSUMER-ID means the local process is starved.
 - Stale binaries cause schema skew: rebuild with `scripts/01-build.sh` after any sibling repo change you want tested.

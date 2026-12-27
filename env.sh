@@ -350,7 +350,7 @@ OUTBOUND_SHIPPING_DB_URL="postgres://outbound_shipping@localhost:5459/outbound_s
 EQUIPMENT_DB_URL="postgres://equipment_management@localhost:5460/equipment_management?sslmode=disable"
 
 # ---- Kafka: single broker platform-wide, owned by the warehouse-infra
-#      kind cluster and exposed to the host at localhost:9092 via a
+#      k3s cluster and exposed to the host at localhost:9092 via a
 #      Bitnami externalAccess NodePort (warehouse-infra PR #6). This
 #      harness does not start its own broker -- see scripts/02-up-infra.sh.
 #      KAFKA_BROKERS is overridable so a run can target a throwaway broker
@@ -363,7 +363,7 @@ KAFKA_BROKERS="${KAFKA_BROKERS:-localhost:9092}"
 
 # ---- Kafka consumer-group isolation --------------------------------
 # Consumer-group offsets are SHARED infrastructure state, not per-process
-# state. Because the broker above is the same one the warehouse-infra kind
+# state. Because the broker above is the same one the warehouse-infra k3s
 # cluster runs, a harness binary using its service's default group id joins
 # the SAME group as that service's live in-cluster Deployment. With one
 # partition per topic, Kafka's rebalance protocol awards the partition to
