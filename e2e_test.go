@@ -164,6 +164,9 @@ type world struct {
 	// ids by run-scoped label). See yard_journey_test.go.
 	yard *yardJourneyState
 
+	// eqj is the equipment-journey correlation (replenishment requests, the tasks and sessions minted for
+	// them, by label). See equipment_journey_test.go.
+	eqj *equipmentJourneyState
 	// net is the network-tier scenario's state (network_test.go).
 	net *netState
 
@@ -1901,6 +1904,7 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	registerReturnsSteps(sc, w)
 	registerSlottingSteps(sc, w)
 	registerYardJourneySteps(sc, w)
+	registerEquipmentJourneySteps(sc, w)
 	registerPhase5BSteps(sc, w)
 	registerPhase5CasePickSteps(sc, w)
 	registerPhase5OrderSiteSteps(sc, w)

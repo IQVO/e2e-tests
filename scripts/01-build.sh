@@ -11,7 +11,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/lib.sh"
 
-log "building 24 service binaries into ${BIN_DIR}"
+log "building 25 service binaries into ${BIN_DIR}"
 
 build_one() {
   local name="$1" repo="$2" cmd_pkg="$3"
@@ -82,6 +82,9 @@ build_one yard-relay "${YARD_REPO}" relay
 # outbound-shipping: cmd/api is its HTTP binary (REST, six consumers and the
 # in-process outbox relay). Its cmd/mcp is not run by this harness.
 build_one outbound-shipping "${OUTBOUND_SHIPPING_REPO}" api
+# equipment-management: cmd/api is its HTTP binary (REST and the in-process outbox relay; migrations
+# embedded; no consumer). Its cmd/mcp (read-only) is not run by this harness.
+build_one equipment-management "${EQUIPMENT_REPO}" api
 
 # The network tier: cmd/api of each (REST, consumers and in-process outbox
 # relay; migrations embedded). Their mcp/a2a/projector/reports are not run.
@@ -102,5 +105,5 @@ build_one order-mcp        "${ORDER_REPO}"        mcp
 log "building warehouse-ops-agent (cmd/agent — the agentic analyze/act layer, T5)"
 build_one ops-agent "${OPS_AGENT_REPO}" agent
 
-log "all 32 binaries built"
+log "all 33 binaries built"
 ls -la "${BIN_DIR}"

@@ -79,6 +79,26 @@ func load() error {
 }'''))
         self.assertEqual([n for n, _ in got], [["MANIFEST_CONSUMER_GROUP", "ORDER_LINES_CONSUMER_GROUP", "PRODUCT_CLASSIFICATION_CONSUMER_GROUP"]])
 
+    def test_range_variable_shadows_a_local_assignment_in_another_file(self):
+        # mcp/tracing.go assigns `name = "unknown"` inside a function; the loop variable `name` is not that.
+        got = sorted_declarations(("cmd/api/config.go", '''var consumerGroupEnvs = []string{"A_CONSUMER_GROUP", "B_CONSUMER_GROUP"}
+
+func load() error {
+\tfor _, name := range consumerGroupEnvs {
+\t\tif os.Getenv(name) == "" {
+\t\t\treturn fmt.Errorf("%s is required: the consumers run on the shared broker", name)
+\t\t}
+\t}
+\treturn nil
+}'''), ("internal/adapters/inbound/mcp/tracing.go", '''func label(n string) string {
+\tname := n
+\tif name == "" {
+\t\tname = "unknown"
+\t}
+\treturn name
+}'''))
+        self.assertEqual([n for n, _ in got], [["A_CONSUMER_GROUP", "B_CONSUMER_GROUP"]])
+
     def test_range_over_a_slice_of_consts(self):
         got = sorted_declarations(("cmd/api/runtime.go", '''const (
 	envLaborGroup   = "LABOR_CAPACITY_CONSUMER_GROUP"
@@ -350,8 +370,9 @@ class HarnessRegistry(unittest.TestCase):
     def test_start_blocks_read_the_real_registry(self):
         services = cre.harness_services(ROOT)
         binaries = [b for b, _, _, _ in services]
-        self.assertEqual(len(binaries), 32)
+        self.assertEqual(len(binaries), 33)
         self.assertIn("exceptions", binaries)
+        self.assertIn("equipment-management", binaries)
         self.assertIn("planning", binaries)
         self.assertIn("yard-relay", binaries)
         self.assertIn("workforce-mcp", binaries)
@@ -381,8 +402,9 @@ class HarnessRegistry(unittest.TestCase):
 
     def test_list_repos_is_every_sibling_the_registry_needs(self):
         repos = cre.list_repos(ROOT)
-        self.assertEqual(len(repos), 24)
+        self.assertEqual(len(repos), 25)
         self.assertIn("exception-management", repos)
+        self.assertIn("equipment-management", repos)
         self.assertIn("warehouse-ops-agent", repos)
 
 

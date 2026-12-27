@@ -50,3 +50,10 @@ paths:
     direct: true
     requiredCapabilities:
       - dispatch
+
+  # Added for the equipment journey: the pick-face replenishment move.
+  - id: REPLENISH
+    matchPrefix: replenish
+    direct: true
+    requiredCapabilities:
+      - replenish

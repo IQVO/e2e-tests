@@ -56,6 +56,7 @@ lived / timed out / not covered. Efficacy = K / (K + L); mutant coverage = (K + 
 | Package | Gate | Before eff / mcov | After K/L/T/NC | After eff / mcov | Floors (eff:mcov) | Runner time |
 |---|---|---|---|---|---|---|
 | `./internal/paging` | PR + weekly | 84.62 / 100.00 | 11/2/0/0 | 84.62 / 100.00 | 83:99 | 3s |
+| `./internal/equipjourney` | PR + weekly | 83.33 / 100.00 | 15/3/0/0 | 83.33 / 100.00 | 82:99 | 10s |
 | `./internal/sim` | PR + weekly | 75.00 / 82.93 | 64/5/0/13 | 92.75 / 84.15 | 91:82 | 36s |
 | `./internal/sim/floor` | PR + weekly | 88.48 / 85.77 | 199/20/6/33 | 90.87 / 86.90 | 89:85 | 148s |
 | `./internal/sim/inbound` | PR + weekly | 93.48 / 93.50 | 213/15/3/16 | 93.42 / 93.44 | 92:91 | 184s |
@@ -90,6 +91,7 @@ lived / timed out / not covered. Efficacy = K / (K + L); mutant coverage = (K + 
 |---|---|---|
 | `internal/sim/transport/timeline.go` `if at.IsZero() { return }` (hand mutant) | guard removed | equivalent: a zero time is never after the stored line, so it is never recorded either way |
 | `internal/sim/client.go:163` (`ListAll`), `internal/paging/paging.go:73` (`All`) page loops (`pages < 10000`, `i < maxPages`) | CONDITIONALS_BOUNDARY, INCREMENT_DECREMENT | the safety bound of a cursor walk; reaching it needs 10000 pages, so `<` vs `<=` is unobservable in a unit test |
+| `internal/equipjourney/equipjourney.go:17,20,75` (`ShortRun`: `n <= 0`, `len(run) <= n`; `Barrier.Note`: `offset > cur`) | CONDITIONALS_BOUNDARY | equivalent: at the boundary both branches give the same value (`ShortRun(run, 0)` is empty either way, a run as long as `n` is returned whole either way, an equal offset leaves the stored maximum as it was) |
 | `internal/sim/stats.go:86` `sort.Slice(... out[i].Route < out[j].Route)` | CONDITIONALS_BOUNDARY | equivalent: routes are map keys, never equal, so `<` and `<=` sort alike |
 | `internal/sim/floor/floor.go:254` `f.suppress++` | INCREMENT_DECREMENT | `suppress` is never read (PBT.md wave 2 observation, OPEN DECISION): the count is unobservable |
 | `internal/sim/tap.go:213,215` `PinnedDialer` timeouts (`10 * time.Second`) | ARITHMETIC_BASE | dial timeouts against a real broker only |

@@ -295,7 +295,9 @@ def resolve_expr(expr, text, pos, table, here, dirs):
                     names.extend(resolve_expr(item, text, pos, table, here, dirs))
         return names
     if re.fullmatch(r"[A-Za-z_]\w*", expr):
-        value = lookup_const(table, expr, [here])
+        # A range variable shadows any const of the same name: `for _, name := range envs` must not read a
+        # `name = "x"` assignment that another file's function happens to contain.
+        value = None if range_source(text, expr, pos) is not None else lookup_const(table, expr, [here])
         if value is not None:
             return [value]
         names = []

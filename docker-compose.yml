@@ -1,4 +1,4 @@
-# Twenty-three dedicated Postgres databases. Kafka is ephemeral and managed outside Compose.
+# Twenty-four dedicated Postgres databases. Kafka is ephemeral and managed outside Compose.
 name: warehouse-e2e
 
 services:
@@ -389,6 +389,24 @@ services:
       timeout: 3s
       retries: 20
 
+  postgres-equipment-management:
+    image: postgres:16
+    container_name: e2e-postgres-equipment-management
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: equipment_management
+      POSTGRES_PASSWORD: equipment_management
+      POSTGRES_DB: equipment_management
+    ports:
+      - "5460:5432"
+    volumes:
+      - e2e_equipment_management_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U equipment_management -d equipment_management"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
   # network tier (node-topology); migrations are embedded in its binary.
   postgres-node-topology:
     image: postgres:16
@@ -485,6 +503,7 @@ volumes:
   e2e_dock_scheduling_pg_data:
   e2e_yard_management_pg_data:
   e2e_outbound_shipping_pg_data:
+  e2e_equipment_management_pg_data:
   e2e_node_topology_pg_data:
   e2e_linehaul_pg_data:
   e2e_shipping_tracking_pg_data:
