@@ -37,6 +37,9 @@ func newSchedWorld(t *testing.T, labourPlans []answer) (*schedWorld, *sim) {
 	s.cfg.pickers, s.cfg.flex, s.cfg.packers, s.cfg.slammers, s.cfg.rebinners = 5, 1, 3, 1, 1
 	s.cfg.buildingID = "SIM1"
 	s.clock = newSimClock(8 * time.Minute)
+	// the shift starts at a second that is NOT whole, so a window that forgot to cut it to the minute fails
+	// every run, not one in sixty
+	s.clock.wallStart = time.Date(2026, 12, 27, 6, 0, 37, 0, time.Local)
 	s.orders = []*orderRec{{lines: []orderLinePlan{{sku: "MUG", qty: 6}}}, {lines: []orderLinePlan{{sku: "BOOK", qty: 4}}}}
 	s.proposalWait, s.proposalPoll = 250*time.Millisecond, 5*time.Millisecond
 	s.staffTheFloor()
@@ -412,5 +415,20 @@ func TestTheSchedulerIsInTheHealthSweepAndTheAuditOnlyWhenOn(t *testing.T) {
 		if strings.Contains(m, "ShiftScheduled") || strings.Contains(m, "AssociateScheduled") {
 			t.Errorf("%q reported missing although the scheduler's events were seen", m)
 		}
+	}
+}
+
+// TestTheShiftCodeFitsWhatTheSchedulerAccepts: a run id as long as a real one (a UUID with a prefix) must still
+// give a code of at most 32 characters, from the alphabet the scheduler accepts.
+func TestTheShiftCodeFitsWhatTheSchedulerAccepts(t *testing.T) {
+	got := shiftCode("run/with spaces and a-very-long-identifier-0123456789abcdef-0123456789")
+	if len(got) != 32 {
+		t.Fatalf("code %q is %d characters, want it cut to 32", got, len(got))
+	}
+	if strings.ContainsAny(got, "/ ") {
+		t.Fatalf("code %q keeps a character the scheduler refuses", got)
+	}
+	if short := shiftCode("r1"); short != "DAY-r1" {
+		t.Fatalf("a short run gives %q, want DAY-r1", short)
 	}
 }
