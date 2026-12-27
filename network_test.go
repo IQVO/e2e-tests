@@ -56,6 +56,7 @@ type netState struct {
 	station     map[string]string // station label -> nodeId
 	prefix      map[string]string // station label -> postal prefix
 	departure   map[string]map[string]any
+	lane        map[string]string // station label -> laneId from the sortation centre
 	pkg         map[string]string // package label -> trackingNumber
 	container   map[string]string
 	load        map[string]string // station label -> loadId
@@ -309,6 +310,11 @@ func serveShipTo() error {
 		mux.HandleFunc("GET /orders/{orderId}/ship-to", func(rw http.ResponseWriter, r *http.Request) {
 			a, ok := shipTos.Load(r.PathValue("orderId"))
 			if !ok {
+				// The orders of delivery_change.feature are real ones: customer-ordering
+				// owns their ship-to (retail_chain_test.go).
+				if customerOrderingShipTo(rw, r) {
+					return
+				}
 				http.NotFound(rw, r)
 				return
 			}
@@ -380,6 +386,7 @@ func (w *world) aNetworkWithStations(labels string) error {
 		return err
 	}
 	lanes := map[string]string{}
+	w.net.lane = lanes
 	for _, label := range strings.Split(labels, ",") {
 		station, err := register("DELIVERY_STATION")
 		if err != nil {
