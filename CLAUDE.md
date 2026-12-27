@@ -20,6 +20,8 @@ features/*.feature        Gherkin scenarios (bootstrap, flow_balance_exception,
                            order_management_choreographed_release, @soak, ...)
 e2e_test.go                godog TestMain / step wiring
 soak_test.go               @soak scenario driver
+features/equipment_journey.feature  @equipment-journey (local only): a level-6 pallet task waits for a
+                           reach truck, a cart pick does not; the equipment half of the journey
 cmd/warehouse-day/         warehouse-day simulator (scripts/07)
 env.sh                     ALL config: repo paths, ports, per-run Kafka
                             consumer group suffixes, seed data
@@ -33,8 +35,12 @@ scripts/06-run-soak.sh
 
 `env.sh`'s `REPOS_ROOT` assumes every sibling bounded-context repo is
 checked out alongside this one under the same parent directory
-(`~/warehouse-systems/<repo>`). Run from `~/warehouse-systems/e2e-tests`,
-NOT a `git worktree`: from `.worktrees/` every sibling path resolves wrong.
+(`~/warehouse-systems/<repo>`). Run from `~/warehouse-systems/e2e-tests`. A
+`git worktree` works only with `REPOS_ROOT=<dir holding every sibling> bash scripts/0N-...`
+(otherwise every sibling path resolves wrong), and the sibling main checkouts are
+usually far behind develop: snapshot develop first. The harness runs
+fulfillment-execution with `EQUIPMENT_REQUIREMENTS=on` (`FULFILLMENT_EQUIPMENT_REQUIREMENTS`
+in env.sh) and starts equipment-management as a service.
 
 ## Non-negotiables (read before touching a scenario or step definition)
 
@@ -60,7 +66,9 @@ NOT a `git worktree`: from `.worktrees/` every sibling path resolves wrong.
 3. **Never share a Kafka consumer group with the live cluster.** The fleet
    has ONE broker; every Kafka-consuming service this harness starts must
    get a per-run-unique `<SERVICE>_CONSUMER_GROUP` derived from
-   `E2E_CONSUMER_GROUP_SUFFIX` in `env.sh`, never a fixed string. Symptom of
+   `E2E_CONSUMER_GROUP_SUFFIX` in `env.sh`, never a fixed string. equipment-management has no consumer;
+   fulfillment-execution's two equipment groups are per-run like the rest, and script 03
+   records the suffix in `run/consumer-group-suffix`. Symptom of
    getting it wrong: `condition not met within 30s` on a projection that
    never arrives. Detail: `.claude/rules/harness-infra-and-ci.md`.
 
