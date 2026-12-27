@@ -135,6 +135,17 @@ components:
       backend: emulator
     nativeScenarios: []
     clusterChecks: []
+  equipment-management:
+    kinds:
+    - backend
+    - oltp
+    - mcp
+    commands:
+      backend: api
+      mcp: mcp
+    nativeScenarios:
+    - equipment-journey
+    clusterChecks: []
   exception-management:
     kinds:
     - backend
