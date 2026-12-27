@@ -42,6 +42,12 @@ export DOCK_SCHEDULING_BASE_URL YARD_BASE_URL OUTBOUND_SHIPPING_BASE_URL
 # declared, the lag check before a task is created: a need is derived once, at creation).
 export EQUIPMENT_BASE_URL FULFILLMENT_FACILITY_LAYOUT_CONSUMER_GROUP
 
+# scheduling_journey.feature: workforce-scheduling's URL, the broker it reads (KAFKA_BROKERS, exported with the
+# transfer vars), the per-run groups of its two consumers (the scenario waits for their committed offsets) and the
+# tolerances the service was started with (the scenario's waits are derived from them, never typed twice).
+export WORKFORCE_SCHEDULING_BASE_URL WORKFORCE_SCHEDULING_LABOUR_PLAN_CONSUMER_GROUP WORKFORCE_SCHEDULING_ATTENDANCE_CONSUMER_GROUP
+export WORKFORCE_SCHEDULING_ATTENDANCE_LATE_GRACE WORKFORCE_SCHEDULING_ATTENDANCE_NO_SHOW_AFTER
+
 # sort_centre.feature and route_offers.feature: the network tier, the port the
 # suite serves customer-ordering's ship-to route on, and the consumer groups it
 # watches to know a service has read an upstream fact.

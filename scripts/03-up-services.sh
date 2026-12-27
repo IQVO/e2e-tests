@@ -181,6 +181,12 @@
 #                           outbox inline; it consumes nothing. Started right
 #                           before fulfillment-execution, whose equipment copy
 #                           (EQUIPMENT_REQUIREMENTS=on) reads its topic.
+#  17. workforce-scheduling — the shift calendar, the roster, the coverage of
+#                           the labour plan, flex offers and schedule
+#                           adherence (its ADR 0001). Started after
+#                           warehouse-planning and workforce-management,
+#                           whose events its two consumers read; per-run
+#                           groups, minute-scale adherence tolerances.
 #
 # All eight publisher-capable services run with EVENT_PUBLISHER=kafka
 # against the shared broker (labor-performance is the exception -- it has
@@ -225,6 +231,7 @@ up_workforce
 up_order
 up_network
 up_planning
+up_workforce_scheduling
 up_nip
 up_exceptions
 up_outbound_shipping
@@ -240,7 +247,7 @@ up_delivery_promise
 up_order_sourcing
 up_customer_ordering
 
-log "all 30 processes up and healthy (29 services + the yard outbox relay)"
+log "all 31 processes up and healthy (30 services + the yard outbox relay)"
 printf '  %-24s %s\n' process-path-management "${PROCESS_PATH_BASE_URL}"
 printf '  %-24s %s\n' facility-layout        "${FACILITY_BASE_URL}"
 printf '  %-24s %s\n' product-master         "${PRODUCT_MASTER_BASE_URL}"
@@ -258,6 +265,7 @@ printf '  %-24s %s\n' workforce-management   "${WORKFORCE_BASE_URL}"
 printf '  %-24s %s\n' order-management       "${ORDER_BASE_URL}"
 printf '  %-24s %s\n' network-fulfillment    "${NETWORK_BASE_URL}"
 printf '  %-24s %s\n' warehouse-planning     "${WAREHOUSE_PLANNING_BASE_URL}"
+printf '  %-24s %s\n' workforce-scheduling   "${WORKFORCE_SCHEDULING_BASE_URL}"
 printf '  %-24s %s\n' network-inventory-planning "${NIP_BASE_URL}"
 printf '  %-24s %s\n' exception-management   "${EXCEPTIONS_BASE_URL}"
 printf '  %-24s %s\n' outbound-shipping      "${OUTBOUND_SHIPPING_BASE_URL}"

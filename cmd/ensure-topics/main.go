@@ -112,6 +112,14 @@ var topics = []string{
 	// integration topic (no analytics stream); fulfillment-execution's equipment-copy consumer subscribes to
 	// it, and a group on a topic that does not exist yet is never assigned a partition.
 	"warehouse.equipment-management.events",
+	// workforce-scheduling (features/scheduling_journey.feature). Its relay publishes the shift calendar, the roster, the
+	// coverage, the flex offers and the adherence to the one integration topic (no analytics stream); its two
+	// consumers read warehouse-planning's and workforce-management's topics (above), and a group on a topic that
+	// does not exist yet is never assigned a partition. The two dead-letter topics are written only when a message
+	// breaks the pinned contract, and the service does not create them (before-first-release rows 23 and 33).
+	"warehouse.workforce-scheduling.events",
+	"warehouse.warehouse-planning.events.dlq",
+	"warehouse.workforce.events.dlq",
 	// The network tier (features/sort_centre.feature, route_offers.feature):
 	// what node-topology, linehaul-transportation, shipping-and-tracking and
 	// last-mile-delivery publish, and the topics they only consume.
@@ -140,6 +148,11 @@ var topics = []string{
 }
 
 const leaderWait = 30 * time.Second
+
+// partitions overrides the one-partition default of the harness for a topic whose contract fixes a count:
+// workforce-scheduling's topic is created with 8 partitions and replication factor 1 before its first release
+// (a fixed count keeps one shift in order), so the journey that reads it reads all eight.
+var partitions = map[string]int{"warehouse.workforce-scheduling.events": 8}
 
 func main() {
 	brokers := os.Getenv("KAFKA_BROKERS")
@@ -172,7 +185,11 @@ func run(ctx context.Context, broker string) error {
 
 	configs := make([]kafka.TopicConfig, 0, len(topics))
 	for _, t := range topics {
-		configs = append(configs, kafka.TopicConfig{Topic: t, NumPartitions: 1, ReplicationFactor: 1})
+		n := 1
+		if p, ok := partitions[t]; ok {
+			n = p
+		}
+		configs = append(configs, kafka.TopicConfig{Topic: t, NumPartitions: n, ReplicationFactor: 1})
 	}
 	// CreateTopics on an existing topic is a no-op success.
 	if err := cc.CreateTopics(configs...); err != nil && !errors.Is(err, kafka.TopicAlreadyExists) {
