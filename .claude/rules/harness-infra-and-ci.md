@@ -14,7 +14,7 @@ Playbooks: skills `adding-e2e-scenario-or-service` (registering a service) and `
 
 - **All config lives in `env.sh`** (repo paths, ports, DSNs, consumer groups, fixture paths). Ports and DSNs are edited only there. DSNs carry no password; `dbOpen` in `e2e_test.go` supplies it per service.
 - **Never share a Kafka consumer group with the live cluster.** The fleet has ONE broker; a local `wes`/`execution`/`labor` with the cluster's group id joins the SAME group and starves. `env.sh` derives `E2E_CONSUMER_GROUP_SUFFIX` per run and each Kafka-consuming service gets `<SERVICE>_CONSUMER_GROUP` from it. New consumers get their own suffixed group, never a fixed string. Symptom: `condition not met within 30s` on a projection that never arrives. Diagnose: `kubectl ... exec kafka-controller-0 -c kafka -- kafka-consumer-groups.sh --describe --group <group>`; an in-cluster pod in CONSUMER-ID confirms it.
-- **This repo does not start Kafka**; `scripts/02-up-infra.sh` expects the warehouse-infra kind cluster's broker on `localhost:9092`.
+- **This repo does not start Kafka**; `scripts/02-up-infra.sh` expects the warehouse-infra k3s cluster's broker on `localhost:9092`.
 - **Run from `~/warehouse-systems/e2e-tests`, not a worktree**: `REPOS_ROOT` is the parent of `env.sh`'s directory.
 - **A service's real env vars come from its `cmd/<svc>/main.go`** (a pure consumer has no `EVENT_PUBLISHER`); `cmd/` dir names differ from repo names. Fixture files are wired by absolute path and verified in the startup log.
 - Keep the counts in comments/log lines of `scripts/01-build.sh`, `scripts/02-up-infra.sh`, `scripts/03-up-services.sh` and `README.md` in sync when you add a service (they drift).

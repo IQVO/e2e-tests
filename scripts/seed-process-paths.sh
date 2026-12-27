@@ -29,4 +29,7 @@ seed_path SLAM slam slam 30s
 # sortable-fc.yaml. Every catalogue client reads the catalogue from Kafka now,
 # so the family has to exist in process-path-management itself.
 seed_path DISPATCH dispatch dispatch 120s
+# The pick-face replenishment move (a REPLENISH task type, wes-work-planning's REPLENISH path). The equipment
+# journey releases one from a ReplenishmentRequested fact and the task's path family must be declared first.
+seed_path REPLENISH replenish replenish 120s
 ok "process-path catalogue seeded through REST"

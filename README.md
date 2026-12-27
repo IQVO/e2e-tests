@@ -159,6 +159,33 @@ returns/exceptions three):
   `INBR<run>`), so it never touches the yard journey's `YJ*` sites; the two
   journeys share one set of step definitions for the yard's REST calls.
 
+- **`features/equipment_journey.feature`** (`@equipment-journey`, one scenario) — a
+  pallet replenishment on level 6 waits for a reach truck and a cart pick does not,
+  across facility-layout, wes-work-planning, equipment-management and
+  fulfillment-execution, which never call one another. facility-layout declares that
+  level `06` of an aisle is reached only with `LIFT_HIGH` and that the two bins hold
+  pallets; fulfillment-execution (`EQUIPMENT_REQUIREMENTS=on`, see `env.sh`) stamps
+  `access:LIFT_HIGH,hu:pallet` on the replenishment task when it is created, so a station
+  holding no equipment claims the cart pick but is refused the pallet task
+  (`409 equipment-required`, naming what it lacks). The operator then records a passing
+  pre-use inspection and signs on to the reach truck in equipment-management; the sign-on
+  reaches fulfillment-execution over Kafka and the journey waits by READING
+  `GET /stations/{id}/equipment` until `effective` holds the truck's grants, then the
+  same station claims the task. A defect report takes the truck out of service: the lease
+  goes back to the pool (`TaskLeaseReleased` exactly once on `warehouse.fulfillment.events`)
+  and the claim is refused again. With no open session at the site a second pallet task
+  is reported by `POST /equipment-wait-sweeps` as `TaskWaitingForEquipment`, once per task
+  (`EQUIPMENT_WAIT_GRACE` is `1s` in the harness). The only injected fact is
+  pick-face-replenishment's `ReplenishmentRequested` (the service is not run here). It
+  proves the EQUIPMENT half only: the operator's licence is not checked, because
+  workforce-scheduling does not publish qualifications yet (the site's licence check
+  stays off). The site, unit, station and associate carry the run token; the reach truck
+  type and its checklist are shared reference data. Needs `process-path-management`
+  (it seeds the REPLENISH path), facility-layout, product-master, inventory-storage,
+  wes-work-planning, equipment-management and fulfillment-execution; the harness-wide
+  `on` leaves every other journey unchanged because a need exists only where an aisle
+  declared an access profile.
+
 - **`features/inter_warehouse_transfer.feature`** — the whole
   inter-warehouse transfer saga across real service binaries and real Kafka:
   network-inventory-planning approves a transfer, inventory-storage
@@ -276,7 +303,7 @@ missing).
 ```bash
 cd e2e-tests
 bash scripts/02-up-infra.sh      # Postgres (19 instances, this repo) + shared Kafka; pre-creates every topic (cmd/ensure-topics) so a fresh broker cannot lose the first publish or leave a consumer group unassigned
-bash scripts/01-build.sh         # builds all 28 binaries (20 HTTP incl. product-master, inbound-receiving, slotting-optimization, network-inventory-planning, warehouse-planning, dock-scheduling, yard-management + its relay, outbound-shipping + 7 MCP + ops-agent)
+bash scripts/01-build.sh         # builds all 29 binaries (21 HTTP incl. product-master, inbound-receiving, slotting-optimization, network-inventory-planning, warehouse-planning, dock-scheduling, yard-management + its relay, outbound-shipping, equipment-management + 7 MCP + ops-agent)
 bash scripts/03-up-services.sh   # starts them as background processes (the env of each lives in scripts/services.sh; dock-scheduling, yard-management and its relay right after product-master, before inbound-receiving; slotting-optimization and returns before inventory-storage; NIP and exception-management late; outbound-shipping last)
 bash scripts/04-run-tests.sh     # runs the default godog suite (excludes @soak)
 GODOG_TAGS=@product-master bash scripts/04-run-tests.sh  # just the product-master scenario
@@ -285,6 +312,7 @@ GODOG_TAGS=@slotting bash scripts/04-run-tests.sh  # just the slotting-optimizat
 GODOG_TAGS=@returns-exceptions bash scripts/04-run-tests.sh  # just the returns/exceptions scenarios
 GODOG_TAGS=@inbound-journey bash scripts/04-run-tests.sh  # just the inbound journey (facility, inbound, dock-scheduling, yard, inventory-storage)
 GODOG_TAGS=@yard-journey bash scripts/04-run-tests.sh  # just the yard journey (facility, inbound, dock-scheduling, yard, outbound-shipping)
+GODOG_TAGS=@equipment-journey bash scripts/04-run-tests.sh  # just the equipment journey (process-path, facility, product-master, inventory, wes, equipment-management, fulfillment-execution)
 bash scripts/06-run-soak.sh      # OPTIONAL: the long-running @soak backlog-ramp run (see below)
 bash scripts/05-down-services.sh # stops only what this harness started
 ```
@@ -430,7 +458,7 @@ committed offsets across restarts instead of replaying the topic history.
 `features/seller_inbound.feature` + `seller_inbound_test.go`: a seller plans and ships
 SSCC-labelled mastercases to a vendor node, the vendor polls them and reports a short and a missing
 carton, the seller sees `CLOSED_WITH_DISCREPANCY` and node-performance exposes the inbound metrics.
-It runs against the **kind cluster through Kong** (not the local harness) and is self-contained: a
+It runs against the **k3s cluster through Kong** (not the local harness) and is self-contained: a
 fresh vendor, an `INBOUND_CROSS_DOCK` node with inbound limits, a catalogue item (each GTIN + CASE of
 12) and a seller per run, every GTIN/SSCC valid and unique. The fleet is not part of it: its ACL
 (network-fulfillment) runs in stub mode there, so the test plays the fleet's role through the Vendor API
@@ -505,7 +533,7 @@ WAREHOUSE_PLANNING_BASE_URL=$P/warehouse-planning GODOG_TAGS=@phase5 \
   product-master REST. The ONE injected fact is `SiteSkuDemandChanged` (order-management projects demand
   to a single configured site, so no REST route states it for two arbitrary sites): the existing
   `inter_warehouse_transfer` step publishes the CloudEvent to `warehouse.order-management.events` on the
-  kind broker (`KAFKA_BROKERS`, default `localhost:9092`). Asserted: 25 -> 24 (2 cases, +1) and 18 -> 24
+  k3s broker (`KAFKA_BROKERS`, default `localhost:9092`). Asserted: 25 -> 24 (2 cases, +1) and 18 -> 24
   (-6) on the approval AND on GET, the transfer quantity is the rounded eaches, a replay with the same
   `Idempotency-Key` answers `replayed: true` for the same transfer, a plain SKU approves with no case
   fields, an origin that can send 11 eaches (availability is NIP's `OriginHeadroom` = published capacity
@@ -532,7 +560,7 @@ FULFILLMENT_BASE_URL=$P/fulfillment-execution KAFKA_BROKERS=localhost:9092 GODOG
 | `WAREHOUSE_PLANNING_BASE_URL` | the harness default is `:8100`; set to `http://localhost:8000/api/warehouse-planning` for part A | `PUT/GET /workload-forecasts/{site_id}/{path_id}` (part A) and the capacity plans of the part B approval scenarios |
 | `PRODUCT_MASTER_BASE_URL` | the existing variable | part B: pack levels with dims |
 | `NETWORK_INVENTORY_PLANNING_BASE_URL` | `NIP_BASE_URL` | NIP approval, GET transfer, proposals (the approval steps also use `NIP_BASE_URL` and `WAREHOUSE_PLANNING_BASE_URL`) |
-| `KAFKA_BROKERS` | `localhost:9092` | the kind broker the injected `SiteSkuDemandChanged` is published to |
+| `KAFKA_BROKERS` | `localhost:9092` | the k3s broker the injected `SiteSkuDemandChanged` is published to |
 
 Plus the seller-inbound variables above. Tags: `@e2e @phase5` plus the one in the table.
 
@@ -549,7 +577,7 @@ own-container seal that no longer answers `no-case-level`).
 `features/phase5_case_pick.feature` + `phase5_case_pick_test.go`: one black-box scenario for slotting-optimization
 ADR 0012, REST through Kong plus the injected demand and the `SlotPlanApproved` read, on a RUN-SCOPED site
 (`CP<run>`). The cluster's slotting-optimization must run with `CASE_PICK_ZONE_CODES=CPK` and `PACK_LEVEL_MODE=kafka`
-(it does in the kind cluster); facility-layout has no "behavioural class" field apart from the zone code, so the
+(it does in the k3s cluster); facility-layout has no "behavioural class" field apart from the zone code, so the
 case-pick zone is a zone registered with `zoneCode: CPK` and the each-pick zone one with `zoneCode: FWD`; a slot's
 volume/weight limits are `capacityOverride` on `POST /locations`. facility-layout's placement rules allow only
 CartonFlow, Shelf and ToteWall in a FWD zone, so every slot is a `Shelf`.
@@ -618,7 +646,7 @@ catalogue back with `GET /products` and fails on any missing or different produc
 ```sh
 make seed-products                                                    # local harness (:8090)
 PRODUCT_MASTER_BASE_URL=http://localhost:8000/api/product-master \
-  bash scripts/08-seed-products.sh                                    # kind cluster via Kong
+  bash scripts/08-seed-products.sh                                    # k3s cluster via Kong
 SEED_LIMIT=2000 SEED_WORKERS=16 make seed-products                    # tunables
 ```
 
@@ -659,7 +687,7 @@ bash scripts/09-seed-inventory.sh --dry-run                         # check + pl
 PRODUCT_MASTER_BASE_URL=http://localhost:8000/api/product-master \
 FACILITY_LAYOUT_BASE_URL=http://localhost:8000/api/facility-layout \
 INVENTORY_STORAGE_BASE_URL=http://localhost:8000/api/inventory-storage \
-  bash scripts/09-seed-inventory.sh                                 # kind cluster via Kong
+  bash scripts/09-seed-inventory.sh                                 # k3s cluster via Kong
 ```
 
 - **Check:** lists every registered product (`GET /products`: dimensions, handling tags,
@@ -686,7 +714,7 @@ INVENTORY_STORAGE_BASE_URL=http://localhost:8000/api/inventory-storage \
 ## Storefront (`make provision-storefront`)
 
 Provisions everything a shopper needs to buy a product in the storefront
-(<http://storefront.localhost>) and see its delivery promise, on the kind cluster through Kong, and
+(<http://storefront.localhost>) and see its delivery promise, on the k3s cluster through Kong, and
 verifies it; a second run writes nothing. **The register of what is provisioned, by whom, why, and
 how to rerun or rebuild: [docs/storefront-provisioning.md](docs/storefront-provisioning.md).**
 
@@ -744,7 +772,7 @@ make provision-storefront-verify    # read-only verification
   exception and needed a `02b-migrate-wes.sh` workaround; it now migrates
   itself like the rest (wes-work-planning PR #52), and that script has
   been removed.
-- `KAFKA_BROKERS` (default `localhost:9092`, the warehouse-infra kind
+- `KAFKA_BROKERS` (default `localhost:9092`, the warehouse-infra k3s
   cluster's broker) and `REPOS_ROOT` are overridable. Run the transfer
   feature against a throwaway broker, not the shared cluster: the saga
   publishes AND consumes commands (`TransferAllocationRequested`) on shared
@@ -880,10 +908,10 @@ that names none goes to the static site (`static-site-v1`), a malformed site is 
   definition, usually because the topic's retention expired it. Revising the path (PUT
   `/process-paths/{id}` with a real change, then back) republishes it.
 
-### Running the whole suite against the kind cluster
+### Running the whole suite against the k3s cluster
 
 Every base URL has a per-service default (`localhost:81xx`) that only exists when each service runs
-standalone. Against the kind cluster set them all to the Kong routes, including the ones that are
+standalone. Against the k3s cluster set them all to the Kong routes, including the ones that are
 easy to forget: `RETURNS_BASE_URL=$P/returns-processing` (the returns scenarios otherwise fail on a
 refused connection to `localhost:8110`) and `INBOUND_BASE_URL`, `EXCEPTIONS_BASE_URL`,
 `SLOTTING_BASE_URL`, `NIP_BASE_URL`. `INVENTORY_DB_URL` and the other `*_DB_URL` defaults point at
@@ -902,7 +930,7 @@ pages, the e2e section) and in the feature files themselves
 A Go/godog BDD harness over the fleet's real deployments: `cmd/warehouse-day`
 simulates an operating day, `cmd/seed-products`/`cmd/seed-inventory` seed real
 catalogues, `cmd/ensure-topics` provisions Kafka topics; features run against
-docker compose locally or the kind cluster live.
+docker compose locally or the k3s cluster live.
 
 ## Local development / quality gate
 

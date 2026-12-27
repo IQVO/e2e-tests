@@ -2,11 +2,11 @@
 # e2e-tests/scripts/02-up-infra.sh
 #
 # Verifies the shared Kafka broker is reachable and brings up this
-# harness's nineteen dedicated Postgres instances (docker-compose.yml in this
+# harness's twenty dedicated Postgres instances (docker-compose.yml in this
 # directory), then waits for all of them to report healthy.
 #
 # Kafka itself is NOT started by this script (see below) -- it is owned by
-# the warehouse-infra kind cluster and exposed to the host at
+# the warehouse-infra k3s cluster and exposed to the host at
 # localhost:9092 via a Bitnami externalAccess NodePort (warehouse-infra
 # PR #6). This fleet runs exactly ONE Kafka broker platform-wide; the
 # docker-compose-based broker this script used to start
@@ -26,7 +26,7 @@ docker info >/dev/null 2>&1 || die "the Docker daemon is not reachable — start
 if nc -z "${KAFKA_BROKERS%%:*}" "${KAFKA_BROKERS##*:}" 2>/dev/null; then
   ok "Kafka broker reachable at ${KAFKA_BROKERS}"
 else
-  die "Kafka is not reachable at ${KAFKA_BROKERS}. This harness no longer starts its own broker -- bring up the warehouse-infra kind cluster first (cd ../warehouse-infra && scripts/up.sh), which exposes Kafka to the host on localhost:9092 via externalAccess, or point KAFKA_BROKERS at a throwaway broker you started yourself."
+  die "Kafka is not reachable at ${KAFKA_BROKERS}. This harness no longer starts its own broker -- bring up the warehouse-infra k3s cluster first and forward its Kafka to localhost:9092 (README, "Against the k3s cluster"), or point KAFKA_BROKERS at a throwaway broker you started yourself."
 fi
 wait_for_tcp "${KAFKA_BROKERS%%:*}" "${KAFKA_BROKERS##*:}" 30
 
@@ -41,9 +41,9 @@ log "ensuring every harness topic exists with a leader"
 log "starting per-service Postgres instances (docker compose, project warehouse-e2e)"
 docker compose -f "${WORKSPACE_ROOT}/docker-compose.yml" up -d
 
-log "waiting for all 19 Postgres instances to report healthy"
+log "waiting for all 20 Postgres instances to report healthy"
 deadline=$((SECONDS + 60))
-for svc in postgres-facility postgres-inventory postgres-wes postgres-fulfillment postgres-workforce postgres-order postgres-process-path postgres-labor postgres-network postgres-product-master postgres-nip postgres-planning postgres-inbound-receiving postgres-slotting postgres-returns postgres-exceptions postgres-dock-scheduling postgres-yard-management postgres-outbound-shipping; do
+for svc in postgres-facility postgres-inventory postgres-wes postgres-fulfillment postgres-workforce postgres-order postgres-process-path postgres-labor postgres-network postgres-product-master postgres-nip postgres-planning postgres-inbound-receiving postgres-slotting postgres-returns postgres-exceptions postgres-dock-scheduling postgres-yard-management postgres-outbound-shipping postgres-equipment-management; do
   while true; do
     status="$(docker inspect -f '{{.State.Health.Status}}' "e2e-${svc}" 2>/dev/null || echo starting)"
     if [[ "${status}" == "healthy" ]]; then
@@ -57,4 +57,4 @@ for svc in postgres-facility postgres-inventory postgres-wes postgres-fulfillmen
   done
 done
 
-log "infra up: Kafka on ${KAFKA_BROKERS}, Postgres on :5441-:5459"
+log "infra up: Kafka on ${KAFKA_BROKERS}, Postgres on :5441-:5460"

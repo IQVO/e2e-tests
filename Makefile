@@ -127,6 +127,7 @@ GREMLINS ?= gremlins
 GREMLINS_VERSION ?= v0.6.0
 MUTATION_FAST_PKGS ?= \
 	./internal/paging:83:99 \
+	./internal/equipjourney:82:99 \
 	./internal/sim:91:82 \
 	./internal/sim/floor:89:85 \
 	./internal/sim/inbound:92:91 \

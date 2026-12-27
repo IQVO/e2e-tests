@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # e2e-tests/scripts/03-up-services.sh
 #
-# Starts all 20 bounded-context HTTP processes as background processes
+# Starts all 21 bounded-context HTTP processes as background processes
 # against Postgres + Kafka, in dependency order:
 #   1. process-path-management — no deps (Generic Subdomain owning the
 #                           fleet's declared process-path catalogue;
@@ -175,6 +175,12 @@
 #                           process-path-management, facility-layout and its
 #                           own analytics topic); cmd/api relays inline.
 #                           Started last, after the producers it reads.
+#  16. equipment-management — the WMS-tier operator-handled equipment (units,
+#                           pre-use inspection, who is signed on; its ADR
+#                           0001/0002). cmd/api serves REST and relays its
+#                           outbox inline; it consumes nothing. Started right
+#                           before fulfillment-execution, whose equipment copy
+#                           (EQUIPMENT_REQUIREMENTS=on) reads its topic.
 #
 # All eight publisher-capable services run with EVENT_PUBLISHER=kafka
 # against the shared broker (labor-performance is the exception -- it has
@@ -192,6 +198,12 @@ source "${SCRIPT_DIR}/lib.sh"
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/services.sh"
 
+# The per-run Kafka consumer group suffix env.sh derived for these processes is recorded, so scripts/04-run-tests.sh
+# (a separate process, which would derive another suffix) can name the groups of the consumers started here:
+# equipment_journey.feature waits for fulfillment-execution's facility-layout consumer to apply a layout.
+mkdir -p "${RUN_DIR}"
+printf '%s\n' "${E2E_CONSUMER_GROUP_SUFFIX}" > "${RUN_DIR}/consumer-group-suffix"
+
 # The environment of every service lives in services.sh (one up_<service>
 # function each, shared with the CI workflow); this script only fixes the
 # dependency order described in the header above.
@@ -206,6 +218,7 @@ up_slotting
 up_returns
 up_inventory
 up_wes
+up_equipment_management
 up_execution
 up_labor
 up_workforce
@@ -216,7 +229,7 @@ up_nip
 up_exceptions
 up_outbound_shipping
 
-log "all 20 processes up and healthy (19 services + the yard outbox relay)"
+log "all 21 processes up and healthy (20 services + the yard outbox relay)"
 printf '  %-24s %s\n' process-path-management "${PROCESS_PATH_BASE_URL}"
 printf '  %-24s %s\n' facility-layout        "${FACILITY_BASE_URL}"
 printf '  %-24s %s\n' product-master         "${PRODUCT_MASTER_BASE_URL}"
@@ -237,6 +250,7 @@ printf '  %-24s %s\n' warehouse-planning     "${WAREHOUSE_PLANNING_BASE_URL}"
 printf '  %-24s %s\n' network-inventory-planning "${NIP_BASE_URL}"
 printf '  %-24s %s\n' exception-management   "${EXCEPTIONS_BASE_URL}"
 printf '  %-24s %s\n' outbound-shipping      "${OUTBOUND_SHIPPING_BASE_URL}"
+printf '  %-24s %s\n' equipment-management   "${EQUIPMENT_BASE_URL}"
 
 # --- MCP servers (cmd/mcp), one per context, pointed at the SAME
 # Postgres each HTTP service above just started against — so a fact an

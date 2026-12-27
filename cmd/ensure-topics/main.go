@@ -108,6 +108,10 @@ var topics = []string{
 	"warehouse.yard-management.analytics",
 	"warehouse.outbound-shipping.events",
 	"warehouse.outbound-shipping.analytics",
+	// The equipment journey (features/equipment_journey.feature). equipment-management publishes only its
+	// integration topic (no analytics stream); fulfillment-execution's equipment-copy consumer subscribes to
+	// it, and a group on a topic that does not exist yet is never assigned a partition.
+	"warehouse.equipment-management.events",
 }
 
 const leaderWait = 30 * time.Second
