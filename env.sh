@@ -196,6 +196,27 @@ YARD_BASE_URL="http://localhost:${YARD_HTTP_PORT}"
 YARD_RELAY_BASE_URL="http://localhost:${YARD_RELAY_HEALTH_PORT}"
 OUTBOUND_SHIPPING_BASE_URL="http://localhost:${OUTBOUND_SHIPPING_HTTP_PORT}"
 
+# ---- network tier (features/sort_centre.feature, route_offers.feature) -----
+# node-topology (the network), linehaul-transportation (sort centre, ADR 0021),
+# shipping-and-tracking (labels) and last-mile-delivery (route offers, ADR
+# 0025). All four embed their migrations. 8116 and :5460 are left free.
+NODE_TOPOLOGY_REPO="${REPOS_ROOT}/node-topology"
+LINEHAUL_REPO="${REPOS_ROOT}/linehaul-transportation"
+SHIPPING_TRACKING_REPO="${REPOS_ROOT}/shipping-and-tracking"
+LAST_MILE_REPO="${REPOS_ROOT}/last-mile-delivery"
+NODE_TOPOLOGY_HTTP_PORT=8117
+LINEHAUL_HTTP_PORT=8118
+SHIPPING_TRACKING_HTTP_PORT=8119
+LAST_MILE_HTTP_PORT=8120
+# shipping-and-tracking reads each order's ship-to from customer-ordering, which
+# this harness does not start: the godog process serves that one route itself.
+SHIP_TO_STUB_PORT=8121
+NETWORK_NODE_TOPOLOGY_BASE_URL="http://localhost:${NODE_TOPOLOGY_HTTP_PORT}"
+LINEHAUL_BASE_URL="http://localhost:${LINEHAUL_HTTP_PORT}"
+SHIPPING_TRACKING_BASE_URL="http://localhost:${SHIPPING_TRACKING_HTTP_PORT}"
+LAST_MILE_BASE_URL="http://localhost:${LAST_MILE_HTTP_PORT}"
+SHIP_TO_STUB_URL="http://localhost:${SHIP_TO_STUB_PORT}"
+
 # ---- MCP ports (each context's Streamable-HTTP MCP server, cmd/mcp,
 #      alongside its HTTP service above) ----------------------------
 FACILITY_MCP_PORT=8091
@@ -549,6 +570,24 @@ EXCEPTIONS_ASRS_CONTROL_CONSUMER_GROUP="exception-management-asrs-control-${E2E_
 # stage A migration aid and would replay a shared broker's history.
 # (The DOCK_* / YARD_* group variables themselves are defined once, in the
 # "yard journey" block above.)
+
+# ---- network tier consumer groups and databases --------------------
+NODE_TOPOLOGY_DB_URL="postgres://node_topology@localhost:5461/node_topology?sslmode=disable"
+LINEHAUL_DB_URL="postgres://linehaul@localhost:5462/linehaul?sslmode=disable"
+SHIPPING_TRACKING_DB_URL="postgres://shipping_tracking@localhost:5463/shipping_tracking?sslmode=disable"
+LAST_MILE_DB_URL="postgres://last_mile@localhost:5464/last_mile?sslmode=disable"
+LINEHAUL_NODE_TOPOLOGY_CONSUMER_GROUP="linehaul-transportation-node-topology-${E2E_CONSUMER_GROUP_SUFFIX}"
+LINEHAUL_ORDER_SOURCING_CONSUMER_GROUP="linehaul-transportation-order-sourcing-${E2E_CONSUMER_GROUP_SUFFIX}"
+LINEHAUL_SHIPPING_CONSUMER_GROUP="linehaul-transportation-shipping-${E2E_CONSUMER_GROUP_SUFFIX}"
+ST_VENDOR_CONSUMER_GROUP="shipping-and-tracking-vendor-${E2E_CONSUMER_GROUP_SUFFIX}"
+ST_LINEHAUL_CONSUMER_GROUP="shipping-and-tracking-linehaul-${E2E_CONSUMER_GROUP_SUFFIX}"
+ST_LASTMILE_CONSUMER_GROUP="shipping-and-tracking-last-mile-${E2E_CONSUMER_GROUP_SUFFIX}"
+ST_CATALOG_CONSUMER_GROUP="shipping-and-tracking-catalog-${E2E_CONSUMER_GROUP_SUFFIX}"
+ST_AREAS_GROUP="shipping-and-tracking-areas-${E2E_CONSUMER_GROUP_SUFFIX}"
+LAST_MILE_LINEHAUL_CONSUMER_GROUP="last-mile-delivery-linehaul-${E2E_CONSUMER_GROUP_SUFFIX}"
+LAST_MILE_NODE_TOPOLOGY_CONSUMER_GROUP="last-mile-delivery-node-topology-${E2E_CONSUMER_GROUP_SUFFIX}"
+LAST_MILE_SHIPPING_CONSUMER_GROUP="last-mile-delivery-shipping-${E2E_CONSUMER_GROUP_SUFFIX}"
+LAST_MILE_CUSTOMER_ORDERING_CONSUMER_GROUP="last-mile-delivery-customer-ordering-${E2E_CONSUMER_GROUP_SUFFIX}"
 
 # ---- inter-warehouse transfer saga configuration --------------------
 # The pick leg's path is `pick-transfer` (inside the existing PICK family,

@@ -216,6 +216,13 @@ up_nip
 up_exceptions
 up_outbound_shipping
 
+# 04-run-tests.sh reads this: the network scenarios watch the consumer groups.
+echo "${E2E_CONSUMER_GROUP_SUFFIX}" >"${RUN_DIR}/consumer-group-suffix"
+up_node_topology
+up_linehaul
+up_shipping_tracking
+up_last_mile
+
 log "all 20 processes up and healthy (19 services + the yard outbox relay)"
 printf '  %-24s %s\n' process-path-management "${PROCESS_PATH_BASE_URL}"
 printf '  %-24s %s\n' facility-layout        "${FACILITY_BASE_URL}"
@@ -237,6 +244,10 @@ printf '  %-24s %s\n' warehouse-planning     "${WAREHOUSE_PLANNING_BASE_URL}"
 printf '  %-24s %s\n' network-inventory-planning "${NIP_BASE_URL}"
 printf '  %-24s %s\n' exception-management   "${EXCEPTIONS_BASE_URL}"
 printf '  %-24s %s\n' outbound-shipping      "${OUTBOUND_SHIPPING_BASE_URL}"
+printf '  %-24s %s\n' node-topology          "${NETWORK_NODE_TOPOLOGY_BASE_URL}"
+printf '  %-24s %s\n' linehaul-transportation "${LINEHAUL_BASE_URL}"
+printf '  %-24s %s\n' shipping-and-tracking  "${SHIPPING_TRACKING_BASE_URL}"
+printf '  %-24s %s\n' last-mile-delivery     "${LAST_MILE_BASE_URL}"
 
 # --- MCP servers (cmd/mcp), one per context, pointed at the SAME
 # Postgres each HTTP service above just started against — so a fact an

@@ -493,3 +493,83 @@ up_outbound_shipping() {
     LOG_LEVEL=info
   wait_for_http "${OUTBOUND_SHIPPING_BASE_URL}/healthz"
 }
+
+# The network tier (features/sort_centre.feature, route_offers.feature). All
+# four embed their migrations and relay their own outbox.
+
+up_node_topology() {
+  log "starting node-topology on ${NETWORK_NODE_TOPOLOGY_BASE_URL}"
+  start_service node-topology "${BIN_DIR}/node-topology" \
+    HTTP_ADDR=":${NODE_TOPOLOGY_HTTP_PORT}" \
+    KAFKA_BROKERS="${KAFKA_BROKERS}" \
+    DATABASE_URL="${NODE_TOPOLOGY_DB_URL}" \
+    PGPASSWORD="node_topology" \
+    OUTBOX_RELAY_INTERVAL="500ms" \
+    SHUTDOWN_DRAIN_DELAY=0 \
+    LOG_LEVEL=info
+  wait_for_http "${NETWORK_NODE_TOPOLOGY_BASE_URL}/healthz"
+}
+
+# linehaul-transportation: GENERATE_INTERVAL is how often the departure horizon
+# rolls (default 1h); a scenario needs the departures of a lane schedule it has
+# just defined, so it rolls every 2s here.
+
+up_linehaul() {
+  log "starting linehaul-transportation on ${LINEHAUL_BASE_URL}"
+  start_service linehaul "${BIN_DIR}/linehaul" \
+    HTTP_ADDR=":${LINEHAUL_HTTP_PORT}" \
+    KAFKA_BROKERS="${KAFKA_BROKERS}" \
+    DATABASE_URL="${LINEHAUL_DB_URL}" \
+    PGPASSWORD="linehaul" \
+    NODE_TOPOLOGY_CONSUMER_GROUP="${LINEHAUL_NODE_TOPOLOGY_CONSUMER_GROUP}" \
+    ORDER_SOURCING_CONSUMER_GROUP="${LINEHAUL_ORDER_SOURCING_CONSUMER_GROUP}" \
+    SHIPPING_AND_TRACKING_CONSUMER_GROUP="${LINEHAUL_SHIPPING_CONSUMER_GROUP}" \
+    GENERATE_INTERVAL="2s" \
+    OUTBOX_RELAY_INTERVAL="500ms" \
+    SHUTDOWN_DRAIN_DELAY=0 \
+    LOG_LEVEL=info
+  wait_for_http "${LINEHAUL_BASE_URL}/healthz"
+}
+
+# shipping-and-tracking: the two secrets seal the ship-to snapshot and key the
+# stop identity. They are random per start (no literal in this repository); the
+# scenarios never read a label back after a restart.
+
+up_shipping_tracking() {
+  log "starting shipping-and-tracking on ${SHIPPING_TRACKING_BASE_URL}"
+  start_service shipping-tracking "${BIN_DIR}/shipping-tracking" \
+    HTTP_ADDR=":${SHIPPING_TRACKING_HTTP_PORT}" \
+    KAFKA_BROKERS="${KAFKA_BROKERS}" \
+    DATABASE_URL="${SHIPPING_TRACKING_DB_URL}" \
+    PGPASSWORD="shipping_tracking" \
+    EVENT_PUBLISHER=kafka \
+    VENDOR_CONSUMER_GROUP="${ST_VENDOR_CONSUMER_GROUP}" \
+    LINEHAUL_CONSUMER_GROUP="${ST_LINEHAUL_CONSUMER_GROUP}" \
+    LASTMILE_CONSUMER_GROUP="${ST_LASTMILE_CONSUMER_GROUP}" \
+    CATALOG_CONSUMER_GROUP="${ST_CATALOG_CONSUMER_GROUP}" \
+    ST_AREAS_CONSUMER_GROUP="${ST_AREAS_GROUP}" \
+    CUSTOMER_ORDERING_URL="${SHIP_TO_STUB_URL}" \
+    SHIP_TO_ENCRYPTION_KEY="$(openssl rand -base64 32)" \
+    STOP_KEY_SECRET="$(openssl rand -hex 16)" \
+    OUTBOX_RELAY_INTERVAL="500ms" \
+    SHUTDOWN_DRAIN_DELAY=0 \
+    LOG_LEVEL=info
+  wait_for_http "${SHIPPING_TRACKING_BASE_URL}/healthz"
+}
+
+up_last_mile() {
+  log "starting last-mile-delivery on ${LAST_MILE_BASE_URL}"
+  start_service last-mile "${BIN_DIR}/last-mile" \
+    HTTP_ADDR=":${LAST_MILE_HTTP_PORT}" \
+    KAFKA_BROKERS="${KAFKA_BROKERS}" \
+    DATABASE_URL="${LAST_MILE_DB_URL}" \
+    PGPASSWORD="last_mile" \
+    LINEHAUL_CONSUMER_GROUP="${LAST_MILE_LINEHAUL_CONSUMER_GROUP}" \
+    NODE_TOPOLOGY_CONSUMER_GROUP="${LAST_MILE_NODE_TOPOLOGY_CONSUMER_GROUP}" \
+    SHIPPING_CONSUMER_GROUP="${LAST_MILE_SHIPPING_CONSUMER_GROUP}" \
+    CUSTOMER_ORDERING_CONSUMER_GROUP="${LAST_MILE_CUSTOMER_ORDERING_CONSUMER_GROUP}" \
+    OUTBOX_RELAY_INTERVAL="500ms" \
+    SHUTDOWN_DRAIN_DELAY=0 \
+    LOG_LEVEL=info
+  wait_for_http "${LAST_MILE_BASE_URL}/healthz"
+}

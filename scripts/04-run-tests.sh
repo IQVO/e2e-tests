@@ -7,6 +7,12 @@
 # everything lives.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# A step that watches a service's consumer group (network_test.go) needs the
+# suffix the fleet was STARTED with; env.sh would derive a new one here.
+SUFFIX_FILE="${RUN_DIR:-${SCRIPT_DIR}/../run}/consumer-group-suffix"
+if [[ -z "${E2E_CONSUMER_GROUP_SUFFIX:-}" && -f "${SUFFIX_FILE}" ]]; then
+  export E2E_CONSUMER_GROUP_SUFFIX="$(cat "${SUFFIX_FILE}")"
+fi
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/lib.sh"
 
@@ -31,6 +37,12 @@ export RETURNS_BASE_URL EXCEPTIONS_BASE_URL
 # facility-layout, product-master and inbound-receiving URLs exported above (the
 # broker it reads is KAFKA_BROKERS, exported with the transfer vars).
 export DOCK_SCHEDULING_BASE_URL YARD_BASE_URL OUTBOUND_SHIPPING_BASE_URL
+
+# sort_centre.feature and route_offers.feature: the network tier, the port the
+# suite serves customer-ordering's ship-to route on, and the consumer groups it
+# watches to know a service has read an upstream fact.
+export NETWORK_NODE_TOPOLOGY_BASE_URL LINEHAUL_BASE_URL SHIPPING_TRACKING_BASE_URL LAST_MILE_BASE_URL SHIP_TO_STUB_URL
+export LINEHAUL_NODE_TOPOLOGY_CONSUMER_GROUP LINEHAUL_SHIPPING_CONSUMER_GROUP ST_AREAS_GROUP LAST_MILE_NODE_TOPOLOGY_CONSUMER_GROUP LAST_MILE_SHIPPING_CONSUMER_GROUP
 
 # The *_DB_URL values above deliberately carry NO password in the URL
 # itself (see env.sh's own comment) -- e2e_test.go's dbOpen helper fills

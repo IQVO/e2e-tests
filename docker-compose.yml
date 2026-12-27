@@ -1,4 +1,4 @@
-# Nineteen dedicated Postgres databases. Kafka is ephemeral and managed outside Compose.
+# Twenty-three dedicated Postgres databases. Kafka is ephemeral and managed outside Compose.
 name: warehouse-e2e
 
 services:
@@ -389,6 +389,82 @@ services:
       timeout: 3s
       retries: 20
 
+  # network tier (node-topology); migrations are embedded in its binary.
+  postgres-node-topology:
+    image: postgres:16
+    container_name: e2e-postgres-node-topology
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: node_topology
+      POSTGRES_PASSWORD: node_topology
+      POSTGRES_DB: node_topology
+    ports:
+      - "5461:5432"
+    volumes:
+      - e2e_node_topology_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U node_topology -d node_topology"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # network tier (linehaul); migrations are embedded in its binary.
+  postgres-linehaul:
+    image: postgres:16
+    container_name: e2e-postgres-linehaul
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: linehaul
+      POSTGRES_PASSWORD: linehaul
+      POSTGRES_DB: linehaul
+    ports:
+      - "5462:5432"
+    volumes:
+      - e2e_linehaul_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U linehaul -d linehaul"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # network tier (shipping-tracking); migrations are embedded in its binary.
+  postgres-shipping-tracking:
+    image: postgres:16
+    container_name: e2e-postgres-shipping-tracking
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: shipping_tracking
+      POSTGRES_PASSWORD: shipping_tracking
+      POSTGRES_DB: shipping_tracking
+    ports:
+      - "5463:5432"
+    volumes:
+      - e2e_shipping_tracking_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shipping_tracking -d shipping_tracking"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # network tier (last-mile); migrations are embedded in its binary.
+  postgres-last-mile:
+    image: postgres:16
+    container_name: e2e-postgres-last-mile
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: last_mile
+      POSTGRES_PASSWORD: last_mile
+      POSTGRES_DB: last_mile
+    ports:
+      - "5464:5432"
+    volumes:
+      - e2e_last_mile_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U last_mile -d last_mile"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
 volumes:
   e2e_facility_pg_data:
   e2e_inventory_pg_data:
@@ -409,3 +485,7 @@ volumes:
   e2e_dock_scheduling_pg_data:
   e2e_yard_management_pg_data:
   e2e_outbound_shipping_pg_data:
+  e2e_node_topology_pg_data:
+  e2e_linehaul_pg_data:
+  e2e_shipping_tracking_pg_data:
+  e2e_last_mile_pg_data:
