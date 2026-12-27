@@ -1471,6 +1471,8 @@ jobs:
           # cmd/ensure-topics holds the one topic list of the whole estate, one
           # partition each: these features read each topic's partition 0 and
           # watch the consumer groups' offsets on it.
+          GOTOOLCHAIN=auto go run ./cmd/ensure-topics
+
       - name: Start per-service Postgres instances
         working-directory: e2e-tests
         run: |
@@ -1665,6 +1667,8 @@ jobs:
           # cmd/ensure-topics holds the one topic list of the whole estate, one
           # partition each: these features read each topic's partition 0 and
           # watch the consumer groups' offsets on it.
+          GOTOOLCHAIN=auto go run ./cmd/ensure-topics
+
       - name: Start per-service Postgres instances
         working-directory: e2e-tests
         run: |
