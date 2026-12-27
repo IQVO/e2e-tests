@@ -1914,6 +1914,7 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	registerPhase5OrderSiteSteps(sc, w)
 	registerSortCentreSteps(sc, w)
 	registerRouteOfferSteps(sc, w)
+	registerNetwmsSteps(sc, w)
 	registerDeliveryChangeSteps(sc, w)
 	registerDisruptionSteps(sc, w)
 	sc.Before(func(ctx context.Context, s *godog.Scenario) (context.Context, error) {

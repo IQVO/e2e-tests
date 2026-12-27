@@ -97,6 +97,13 @@ returns/exceptions three):
   `[now - lookback, now)`; the scenarios publish the same
   `SiteSkuDemandChanged` it would, as the transfer feature does.
 
+- **`features/despatch_advice.feature`**, **`features/pallet_plan.feature`** and
+  **`features/shift_projection.feature`** (`@netwms`, one scenario each) —
+  outbound-shipping's SSCC and despatch advice, its pallet build plan, and the
+  in-shift projection with its labour move recommendation
+  (wes-work-planning, workforce-management, warehouse-planning). The switches
+  these need are set in `env.sh`; what is injected is named in each feature
+  header.
 - **`features/sort_centre.feature`** (`@sort-centre @network`, one scenario) and
   **`features/route_offers.feature`** (`@route-offers @network`, two) — the
   network tier: node-topology builds a sortation center and delivery stations,

@@ -513,6 +513,11 @@ OUTBOUND_YARD_CONSUMER_GROUP="outbound-shipping-yard-${E2E_CONSUMER_GROUP_SUFFIX
 OUTBOUND_CPT_CONSUMER_GROUP="outbound-shipping-cpt-${E2E_CONSUMER_GROUP_SUFFIX}"
 OUTBOUND_LAYOUT_CONSUMER_GROUP="outbound-shipping-layout-${E2E_CONSUMER_GROUP_SUFFIX}"
 OUTBOUND_ANALYTICS_CONSUMER_GROUP="outbound-shipping-analytics-${E2E_CONSUMER_GROUP_SUFFIX}"
+# despatch_advice.feature and pallet_plan.feature. outbound-shipping's copy of
+# product-master (ADR 0020) starts only when its group is set; the shipper's
+# GS1 prefix has no default (ADR 0019): without it an SSCC assignment answers 409.
+OUTBOUND_PRODUCT_CONSUMER_GROUP="outbound-shipping-product-${E2E_CONSUMER_GROUP_SUFFIX}"
+SHIPPER_GS1_COMPANY_PREFIX="0614142"
 
 # slotting-optimization's three local-copy consumers (DEMAND_MODE,
 # PRODUCT_MODE, LAYOUT_MODE=kafka; each needs its group and has no default),
@@ -674,6 +679,20 @@ NIP_TRANSFER_DISPATCH_PATH_ID="dispatch-transfer"
 # row published by an earlier run would otherwise poison the next. A wide
 # budget keeps the suite re-runnable; production uses the 10m default.
 NIP_PLANNING_MAX_STALENESS="${NIP_PLANNING_MAX_STALENESS:-720h}"
+
+# ---- shift projection (features/shift_projection.feature) ----------------
+# Off by default in every service (wes ADR 0060, workforce ADR 0049,
+# warehouse-planning ADR 0031); the harness switches it on with second-scale
+# intervals. Inputs older than 3x their interval read STALE, hence 5s. The
+# plan-rate fallback is on because an observed rate needs real shift time.
+PATH_BACKLOG_INTERVAL="1s"
+PATH_HEADCOUNT_INTERVAL="1s"
+MOVE_RECOMMENDATIONS_ENABLED="true"
+SHIFT_PROJECTION_INTERVAL="2s"
+SHIFT_PROJECTION_BACKLOG_INTERVAL="5s"
+SHIFT_PROJECTION_HEADCOUNT_INTERVAL="5s"
+WAREHOUSE_PLANNING_PATH_BACKLOG_CONSUMER_GROUP="warehouse-planning-path-backlog-${E2E_CONSUMER_GROUP_SUFFIX}"
+WAREHOUSE_PLANNING_PATH_HEADCOUNT_CONSUMER_GROUP="warehouse-planning-path-headcount-${E2E_CONSUMER_GROUP_SUFFIX}"
 
 # ---- misc -----------------------------------------------------------
 HEALTH_TIMEOUT_SECS=60
