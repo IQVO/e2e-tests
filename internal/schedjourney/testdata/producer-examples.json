@@ -1,0 +1,539 @@
+{
+ "messages": [
+  {
+   "examples": [
+    {
+     "name": "derivedFromTheForecast",
+     "payload": {
+      "data": {
+       "heads_source": "forecast",
+       "hours": 7.5,
+       "installed_stations": 16,
+       "path_id": "PICK",
+       "planned_heads": 15,
+       "rate_units_per_hour": 112.5,
+       "shift_id": "SHIFT-AM",
+       "shift_start": "2026-10-05T08:00:00Z",
+       "site_id": "SIM1",
+       "version": 3
+      },
+      "datacontenttype": "application/json",
+      "dataschema": "urn:warehouse:warehouse-planning:events:LabourPlanCommitted:v1",
+      "id": "2b3c4d5e-6f70-4a81-9b2c-3d4e5f607182",
+      "source": "/warehouse/warehouse-planning",
+      "specversion": "1.0",
+      "subject": "SIM1/SHIFT-AM/PICK",
+      "time": "2026-10-04T21:45:10Z",
+      "type": "com.warehouse.wes.warehouse-planning.labourplan.LabourPlanCommitted"
+     }
+    },
+    {
+     "name": "requestedWithoutShiftStart",
+     "payload": {
+      "data": {
+       "heads_source": "request",
+       "hours": 7.5,
+       "installed_stations": 16,
+       "path_id": "PICK",
+       "planned_heads": 12,
+       "rate_units_per_hour": 112.5,
+       "shift_id": "SHIFT-AM",
+       "site_id": "SIM1",
+       "version": 1
+      },
+      "datacontenttype": "application/json",
+      "dataschema": "urn:warehouse:warehouse-planning:events:LabourPlanCommitted:v1",
+      "id": "8e7d6c5b-4a39-4281-a7f6-e5d4c3b2a190",
+      "source": "/warehouse/warehouse-planning",
+      "specversion": "1.0",
+      "subject": "SIM1/SHIFT-AM/PICK",
+      "time": "2026-10-04T21:45:10Z",
+      "type": "com.warehouse.wes.warehouse-planning.labourplan.LabourPlanCommitted"
+     }
+    },
+    {
+     "name": "namesAScheduledShift",
+     "payload": {
+      "data": {
+       "heads_source": "forecast",
+       "hours": 7.5,
+       "installed_stations": 16,
+       "path_id": "PICK",
+       "planned_heads": 15,
+       "rate_units_per_hour": 112.5,
+       "scheduled_shift_id": "0194f3c2-7b1a-7c3e-8a5d-1234567890ab",
+       "shift_id": "SHIFT-AM",
+       "shift_start": "2026-10-05T08:00:00Z",
+       "site_id": "SIM1",
+       "version": 3
+      },
+      "datacontenttype": "application/json",
+      "dataschema": "urn:warehouse:warehouse-planning:events:LabourPlanCommitted:v1",
+      "id": "6f1c2b7e-4c3a-4a1d-9f0b-6c2b8a7d1e33",
+      "source": "/warehouse/warehouse-planning",
+      "specversion": "1.0",
+      "subject": "SIM1/SHIFT-AM/PICK",
+      "time": "2026-10-04T21:45:10Z",
+      "type": "com.warehouse.wes.warehouse-planning.labourplan.LabourPlanCommitted"
+     }
+    }
+   ],
+   "key_binding": "`type` = `com.warehouse.wes.warehouse-planning.labourplan.LabourPlanCommitted`; `subject` and Kafka key = `<site_id>/<shift_id>/<path_id>` (ADR 0023 decision 2).",
+   "message": "LabourPlanCommitted",
+   "repo": "warehouse-planning",
+   "spec_message": "LabourPlanCommitted"
+  },
+  {
+   "examples": [
+    {
+     "name": "scheduled",
+     "payload": {
+      "data": {
+       "breaks": [
+        {
+         "minutes": 30,
+         "offset_minutes": 240,
+         "paid": true
+        }
+       ],
+       "ends_at": "2026-12-22T06:00:00-03:00",
+       "pattern_version": 1,
+       "scheduled_shift_id": "0194f3c2-7b1a-7c3e-8a5d-1234567890ab",
+       "shift_code": "NIGHT",
+       "shift_date": "2026-12-21",
+       "site": "WH1",
+       "starts_at": "2026-12-21T22:00:00-03:00",
+       "version": 1
+      },
+      "datacontenttype": "application/json",
+      "dataschema": "urn:warehouse:workforce-scheduling:events:ShiftScheduled:v1",
+      "id": "9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e01",
+      "source": "/warehouse/workforce-scheduling",
+      "specversion": "1.0",
+      "subject": "0194f3c2-7b1a-7c3e-8a5d-1234567890ab",
+      "time": "2026-12-01T12:00:00Z",
+      "type": "com.warehouse.wms.workforce-scheduling.shift.ShiftScheduled"
+     }
+    },
+    {
+     "name": "rescheduled",
+     "payload": {
+      "data": {
+       "breaks": [],
+       "ends_at": "2026-12-22T07:00:00-03:00",
+       "pattern_version": 1,
+       "scheduled_shift_id": "0194f3c2-7b1a-7c3e-8a5d-1234567890ab",
+       "shift_code": "NIGHT",
+       "shift_date": "2026-12-21",
+       "site": "WH1",
+       "starts_at": "2026-12-21T23:00:00-03:00",
+       "version": 2
+      },
+      "datacontenttype": "application/json",
+      "dataschema": "urn:warehouse:workforce-scheduling:events:ShiftScheduled:v1",
+      "id": "9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e02",
+      "source": "/warehouse/workforce-scheduling",
+      "specversion": "1.0",
+      "subject": "0194f3c2-7b1a-7c3e-8a5d-1234567890ab",
+      "time": "2026-12-01T13:00:00Z",
+      "type": "com.warehouse.wms.workforce-scheduling.shift.ShiftScheduled"
+     }
+    }
+   ],
+   "key_binding": "The scheduled shift id (the CloudEvents subject).",
+   "message": "ShiftScheduled",
+   "repo": "workforce-scheduling",
+   "spec_message": "ShiftScheduled"
+  },
+  {
+   "examples": [
+    {
+     "name": "published",
+     "payload": {
+      "data": {
+       "assignment_count": 2,
+       "from": "2026-12-21",
+       "occurred_at": "2026-12-01T13:00:00Z",
+       "site": "WH1",
+       "to": "2027-01-17",
+       "version": 4
+      },
+      "datacontenttype": "application/json",
+      "dataschema": "urn:warehouse:workforce-scheduling:events:SchedulePublished:v1",
+      "id": "9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e0a",
+      "source": "/warehouse/workforce-scheduling",
+      "specversion": "1.0",
+      "subject": "WH1/2026-12-21/2027-01-17",
+      "time": "2026-12-01T13:00:00Z",
+      "type": "com.warehouse.wms.workforce-scheduling.schedule.SchedulePublished"
+     }
+    },
+    {
+     "name": "published-by-agent",
+     "payload": {
+      "data": {
+       "assignment_count": 0,
+       "from": "2026-12-21",
+       "initiated_by": {
+        "agent": "planner-7",
+        "via": "mcp"
+       },
+       "occurred_at": "2026-12-01T13:00:00Z",
+       "site": "WH1",
+       "to": "2027-01-17",
+       "version": 2
+      },
+      "datacontenttype": "application/json",
+      "dataschema": "urn:warehouse:workforce-scheduling:events:SchedulePublished:v1",
+      "id": "9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e10",
+      "source": "/warehouse/workforce-scheduling",
+      "specversion": "1.0",
+      "subject": "WH1/2026-12-21/2027-01-17",
+      "time": "2026-12-01T13:00:00Z",
+      "type": "com.warehouse.wms.workforce-scheduling.schedule.SchedulePublished"
+     }
+    }
+   ],
+   "key_binding": "The schedule key, site/from/to (the CloudEvents subject): every event of one schedule, its amendments in order, stays on one partition.",
+   "message": "SchedulePublished",
+   "repo": "workforce-scheduling",
+   "spec_message": "SchedulePublished"
+  },
+  {
+   "examples": [
+    {
+     "name": "scheduled",
+     "payload": {
+      "data": {
+       "associate_id": "EMP-1042",
+       "from": "2026-12-21",
+       "intended_path": "PICK",
+       "late": false,
+       "occurred_at": "2026-12-01T13:00:00Z",
+       "scheduled_shift_id": "0194f3c2-7b1a-7c3e-8a5d-1234567890ab",
+       "shift_end": "2027-01-13T09:00:00Z",
+       "shift_start": "2027-01-13T01:00:00Z",
+       "site": "WH1",
+       "to": "2027-01-17",
+       "version": 4
+      },
+      "datacontenttype": "application/json",
+      "dataschema": "urn:warehouse:workforce-scheduling:events:AssociateScheduled:v1",
+      "id": "9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e0b",
+      "source": "/warehouse/workforce-scheduling",
+      "specversion": "1.0",
+      "subject": "WH1/2026-12-21/2027-01-17/EMP-1042",
+      "time": "2026-12-01T13:00:00Z",
+      "type": "com.warehouse.wms.workforce-scheduling.schedule.AssociateScheduled"
+     }
+    },
+    {
+     "name": "late",
+     "payload": {
+      "data": {
+       "associate_id": "EMP-2001",
+       "from": "2026-12-21",
+       "late": true,
+       "occurred_at": "2026-12-20T12:00:00Z",
+       "scheduled_shift_id": "0194f3c2-7b1a-7c3e-8a5d-1234567890ad",
+       "shift_end": "2026-12-23T19:00:00Z",
+       "shift_start": "2026-12-23T11:00:00Z",
+       "site": "WH1",
+       "to": "2027-01-17",
+       "version": 5
+      },
+      "datacontenttype": "application/json",
+      "dataschema": "urn:warehouse:workforce-scheduling:events:AssociateScheduled:v1",
+      "id": "9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e0c",
+      "source": "/warehouse/workforce-scheduling",
+      "specversion": "1.0",
+      "subject": "WH1/2026-12-21/2027-01-17/EMP-2001",
+      "time": "2026-12-20T12:00:00Z",
+      "type": "com.warehouse.wms.workforce-scheduling.schedule.AssociateScheduled"
+     }
+    }
+   ],
+   "key_binding": "The schedule key and the associate, site/from/to/associate_id (the CloudEvents subject): the events about one associate of one schedule, in order, stay on one partition; the assignments of a roster do not share a key.",
+   "message": "AssociateScheduled",
+   "repo": "workforce-scheduling",
+   "spec_message": "AssociateScheduled"
+  },
+  {
+   "examples": [
+    {
+     "name": "opened",
+     "payload": {
+      "data": {
+       "gap_heads": 3,
+       "occurred_at": "2026-12-21T12:00:00Z",
+       "path_id": "PICK",
+       "published_heads": 12,
+       "required_heads": 15,
+       "required_version": 3,
+       "scheduled_shift_id": "0194f3c2-7b1a-7c3e-8a5d-1234567890ab",
+       "site": "WH1",
+       "version": 2
+      },
+      "datacontenttype": "application/json",
+      "dataschema": "urn:warehouse:workforce-scheduling:events:CoverageGapDetected:v1",
+      "id": "9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e0e",
+      "source": "/warehouse/workforce-scheduling",
+      "specversion": "1.0",
+      "subject": "WH1/0194f3c2-7b1a-7c3e-8a5d-1234567890ab/PICK",
+      "time": "2026-12-21T12:00:00Z",
+      "type": "com.warehouse.wms.workforce-scheduling.coverage.CoverageGapDetected"
+     }
+    },
+    {
+     "name": "closed",
+     "payload": {
+      "data": {
+       "gap_heads": 0,
+       "occurred_at": "2026-12-21T13:00:00Z",
+       "path_id": "PICK",
+       "published_heads": 15,
+       "required_heads": 15,
+       "required_version": 3,
+       "scheduled_shift_id": "0194f3c2-7b1a-7c3e-8a5d-1234567890ab",
+       "site": "WH1",
+       "version": 3
+      },
+      "datacontenttype": "application/json",
+      "dataschema": "urn:warehouse:workforce-scheduling:events:CoverageGapDetected:v1",
+      "id": "9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e0f",
+      "source": "/warehouse/workforce-scheduling",
+      "specversion": "1.0",
+      "subject": "WH1/0194f3c2-7b1a-7c3e-8a5d-1234567890ab/PICK",
+      "time": "2026-12-21T13:00:00Z",
+      "type": "com.warehouse.wms.workforce-scheduling.coverage.CoverageGapDetected"
+     }
+    }
+   ],
+   "key_binding": "The coverage key, site/scheduled_shift_id/path_id (the CloudEvents subject): the changes of one row of the coverage stay in order on one partition. A site or a path id may hold a slash: read the fields from `data`.",
+   "message": "CoverageGapDetected",
+   "repo": "workforce-scheduling",
+   "spec_message": "CoverageGapDetected"
+  },
+  {
+   "examples": [
+    {
+     "name": "vet-opened",
+     "payload": {
+      "data": {
+       "flex_offer_id": "0194f3c2-7b1a-7c3e-8a5f-1234567890ab",
+       "heads_accepted": 0,
+       "heads_offered": 2,
+       "kind": "VET",
+       "occurred_at": "2026-12-26T09:00:00Z",
+       "path": "PICK",
+       "scheduled_shift_id": "0194f3c2-7b1a-7c3e-8a5d-1234567890ab",
+       "site": "WH1",
+       "version": 1
+      },
+      "datacontenttype": "application/json",
+      "dataschema": "urn:warehouse:workforce-scheduling:events:FlexOfferOpened:v1",
+      "id": "9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e31",
+      "source": "/warehouse/workforce-scheduling",
+      "specversion": "1.0",
+      "subject": "WH1/0194f3c2-7b1a-7c3e-8a5d-1234567890ab/PICK",
+      "time": "2026-12-26T09:00:00Z",
+      "type": "com.warehouse.wms.workforce-scheduling.flexoffer.FlexOfferOpened"
+     }
+    }
+   ],
+   "key_binding": "The site, the scheduled shift and the path, site/scheduled_shift_id/path (the CloudEvents subject): the transitions of the offers of one row of the coverage stay in order on one partition. A site or a path may hold a slash: read the fields of `data`, never split the key.",
+   "message": "FlexOfferOpened",
+   "repo": "workforce-scheduling",
+   "spec_message": "FlexOfferOpened"
+  },
+  {
+   "examples": [
+    {
+     "name": "head-accepted",
+     "payload": {
+      "data": {
+       "flex_offer_id": "0194f3c2-7b1a-7c3e-8a5f-1234567890ab",
+       "heads_accepted": 1,
+       "heads_offered": 2,
+       "kind": "VET",
+       "occurred_at": "2026-12-26T10:00:00Z",
+       "path": "PICK",
+       "scheduled_shift_id": "0194f3c2-7b1a-7c3e-8a5d-1234567890ab",
+       "site": "WH1",
+       "version": 2
+      },
+      "datacontenttype": "application/json",
+      "dataschema": "urn:warehouse:workforce-scheduling:events:FlexOfferAccepted:v1",
+      "id": "9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e32",
+      "source": "/warehouse/workforce-scheduling",
+      "specversion": "1.0",
+      "subject": "WH1/0194f3c2-7b1a-7c3e-8a5d-1234567890ab/PICK",
+      "time": "2026-12-26T10:00:00Z",
+      "type": "com.warehouse.wms.workforce-scheduling.flexoffer.FlexOfferAccepted"
+     }
+    }
+   ],
+   "key_binding": "The site, the scheduled shift and the path, site/scheduled_shift_id/path (the CloudEvents subject): the transitions of the offers of one row of the coverage stay in order on one partition. A site or a path may hold a slash: read the fields of `data`, never split the key.",
+   "message": "FlexOfferAccepted",
+   "repo": "workforce-scheduling",
+   "spec_message": "FlexOfferAccepted"
+  },
+  {
+   "examples": [
+    {
+     "name": "filled",
+     "payload": {
+      "data": {
+       "flex_offer_id": "0194f3c2-7b1a-7c3e-8a5f-1234567890ab",
+       "heads_accepted": 2,
+       "heads_offered": 2,
+       "kind": "VET",
+       "occurred_at": "2026-12-26T11:00:00Z",
+       "path": "PICK",
+       "reason": "FILLED",
+       "scheduled_shift_id": "0194f3c2-7b1a-7c3e-8a5d-1234567890ab",
+       "site": "WH1",
+       "version": 4
+      },
+      "datacontenttype": "application/json",
+      "dataschema": "urn:warehouse:workforce-scheduling:events:FlexOfferClosed:v1",
+      "id": "9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e33",
+      "source": "/warehouse/workforce-scheduling",
+      "specversion": "1.0",
+      "subject": "WH1/0194f3c2-7b1a-7c3e-8a5d-1234567890ab/PICK",
+      "time": "2026-12-26T11:00:00Z",
+      "type": "com.warehouse.wms.workforce-scheduling.flexoffer.FlexOfferClosed"
+     }
+    },
+    {
+     "name": "gap-closed",
+     "payload": {
+      "data": {
+       "flex_offer_id": "0194f3c2-7b1a-7c3e-8a5f-1234567890ab",
+       "heads_accepted": 1,
+       "heads_offered": 2,
+       "kind": "VET",
+       "occurred_at": "2026-12-26T10:30:00Z",
+       "path": "PICK",
+       "reason": "GAP_CLOSED",
+       "scheduled_shift_id": "0194f3c2-7b1a-7c3e-8a5d-1234567890ab",
+       "site": "WH1",
+       "version": 3
+      },
+      "datacontenttype": "application/json",
+      "dataschema": "urn:warehouse:workforce-scheduling:events:FlexOfferClosed:v1",
+      "id": "9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e34",
+      "source": "/warehouse/workforce-scheduling",
+      "specversion": "1.0",
+      "subject": "WH1/0194f3c2-7b1a-7c3e-8a5d-1234567890ab/PICK",
+      "time": "2026-12-26T10:30:00Z",
+      "type": "com.warehouse.wms.workforce-scheduling.flexoffer.FlexOfferClosed"
+     }
+    }
+   ],
+   "key_binding": "The site, the scheduled shift and the path, site/scheduled_shift_id/path (the CloudEvents subject): the transitions of the offers of one row of the coverage stay in order on one partition. A site or a path may hold a slash: read the fields of `data`, never split the key.",
+   "message": "FlexOfferClosed",
+   "repo": "workforce-scheduling",
+   "spec_message": "FlexOfferClosed"
+  },
+  {
+   "examples": [
+    {
+     "name": "no-show",
+     "payload": {
+      "data": {
+       "associate_id": "A-1001",
+       "minutes_late": 0,
+       "occurred_at": "2026-12-21T09:00:00Z",
+       "outcome": "no_show",
+       "scheduled_shift_id": "0194f3c2-7b1a-7c3e-8a5d-1234567890ab",
+       "scheduled_start": "2026-12-21T08:00:00Z",
+       "site": "WH1",
+       "version": 2
+      },
+      "datacontenttype": "application/json",
+      "dataschema": "urn:warehouse:workforce-scheduling:events:ScheduleAdherenceMissed:v1",
+      "id": "9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e12",
+      "source": "/warehouse/workforce-scheduling",
+      "specversion": "1.0",
+      "subject": "WH1/0194f3c2-7b1a-7c3e-8a5d-1234567890ab/A-1001",
+      "time": "2026-12-21T09:00:00Z",
+      "type": "com.warehouse.wms.workforce-scheduling.adherence.ScheduleAdherenceMissed"
+     }
+    },
+    {
+     "name": "late",
+     "payload": {
+      "data": {
+       "associate_id": "A-1001",
+       "minutes_late": 90,
+       "occurred_at": "2026-12-21T09:35:00Z",
+       "outcome": "late",
+       "scheduled_shift_id": "0194f3c2-7b1a-7c3e-8a5d-1234567890ab",
+       "scheduled_start": "2026-12-21T08:00:00Z",
+       "site": "WH1",
+       "version": 3
+      },
+      "datacontenttype": "application/json",
+      "dataschema": "urn:warehouse:workforce-scheduling:events:ScheduleAdherenceMissed:v1",
+      "id": "9f7c2a1e-4b3d-4c5a-8e6f-1a2b3c4d5e11",
+      "source": "/warehouse/workforce-scheduling",
+      "specversion": "1.0",
+      "subject": "WH1/0194f3c2-7b1a-7c3e-8a5d-1234567890ab/A-1001",
+      "time": "2026-12-21T09:35:00Z",
+      "type": "com.warehouse.wms.workforce-scheduling.adherence.ScheduleAdherenceMissed"
+     }
+    }
+   ],
+   "key_binding": "The adherence key, site/scheduled_shift_id/associate_id (the CloudEvents subject): the changes of one assignment stay in order on one partition. A site or an associate id may hold a slash: read the fields of `data`, never split the key.",
+   "message": "ScheduleAdherenceMissed",
+   "repo": "workforce-scheduling",
+   "spec_message": "ScheduleAdherenceMissed"
+  },
+  {
+   "examples": [
+    {
+     "name": "clockedInAtSite",
+     "payload": {
+      "data": {
+       "associate_id": "A-1001",
+       "site_code": "BLD1"
+      },
+      "datacontenttype": "application/json",
+      "dataschema": "urn:warehouse:workforce-management:events:AssociateShiftStarted:v1",
+      "id": "7a3e1c9d-2b4f-4e8a-91d6-0c5b8f2a6d13",
+      "source": "/warehouse/workforce-management",
+      "specversion": "1.0",
+      "subject": "A-1001",
+      "time": "2026-08-21T22:05:00Z",
+      "type": "com.warehouse.wes.workforce-management.associate.AssociateShiftStarted"
+     }
+    }
+   ],
+   "key_binding": "Kafka key and `subject` are the associate id.",
+   "message": "AssociateShiftStarted",
+   "repo": "workforce-management",
+   "spec_message": "AssociateShiftStartedIntegration"
+  }
+ ],
+ "recorded_from": {
+  "warehouse-planning": {
+   "commit": "68d01370e5f3785b11002e357ef5d91e6bb93941",
+   "ref": "origin/develop",
+   "spec": "apis/asyncapi.yaml",
+   "spec_sha256": "12c33f1e26e5279bc64f40957378b41f826a9ff018eeb7ff367e2494884f729b"
+  },
+  "workforce-management": {
+   "commit": "26cd761291a14f86b9f85ea1bf9fde1555dc8a24",
+   "ref": "origin/develop",
+   "spec": "apis/asyncapi.yaml",
+   "spec_sha256": "4b0de9ad0b3ecf52dbb718d8424e314d7a49bf362249a463456e6e6b2da18e38"
+  },
+  "workforce-scheduling": {
+   "commit": "5a5a071ee5042417703e639fa6d113f3ca0d79ef",
+   "ref": "origin/develop",
+   "spec": "apis/asyncapi.yaml",
+   "spec_sha256": "243918c4fd1258efab6af48086e8073b46e1eae495f39c218ea56c9070d08e77"
+  }
+ }
+}
