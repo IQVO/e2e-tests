@@ -1540,7 +1540,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     services:
       kafka:
@@ -1720,7 +1720,7 @@ jobs:
           export LINEHAUL_NODE_TOPOLOGY_CONSUMER_GROUP LINEHAUL_SHIPPING_CONSUMER_GROUP ST_AREAS_GROUP LAST_MILE_NODE_TOPOLOGY_CONSUMER_GROUP LAST_MILE_SHIPPING_CONSUMER_GROUP
           export OFFER_AVAILABILITY_BASE_URL VENDOR_CONNECTIVITY_BASE_URL DELIVERY_PROMISE_BASE_URL ORDER_SOURCING_BASE_URL CUSTOMER_ORDERING_BASE_URL
           export GODOG_TAGS="@retail"
-          go test -v -run TestMain -timeout 20m .
+          go test -v -run TestMain -timeout 30m .
 
       - name: Dump service logs on failure
         if: failure()

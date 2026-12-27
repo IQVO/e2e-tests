@@ -119,11 +119,11 @@ func (w *world) promiseRevisedToDay(label string) error {
 	}); err != nil {
 		return err
 	}
-	events, err := exactEvents(deliveryPromiseTopic, "PromiseRevised", 1, withData("promiseId", o.promise))
+	event, err := promiseEvent("PromiseRevised", o.promise)
 	if err != nil {
 		return err
 	}
-	if got := text(events[0].Data, "reason"); got != "CUSTOMER_REQUESTED" {
+	if got := text(event.Data, "reason"); got != "CUSTOMER_REQUESTED" {
 		return fmt.Errorf("PromiseRevised reason %q", got)
 	}
 	// customer-ordering shows the new window once it has read the revision.

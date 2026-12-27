@@ -163,11 +163,11 @@ func (w *world) trackingGroup(o *retailOrder) (map[string]any, error) {
 
 func (w *world) promiseAtRisk(label string) error {
 	o := w.retail.orders[label]
-	events, err := exactEvents(deliveryPromiseTopic, "PromiseAtRisk", 1, withData("promiseId", o.promise))
+	event, err := promiseEvent("PromiseAtRisk", o.promise)
 	if err != nil {
 		return err
 	}
-	if got := text(events[0].Data, "reason"); got != "DISRUPTION" {
+	if got := text(event.Data, "reason"); got != "DISRUPTION" {
 		return fmt.Errorf("PromiseAtRisk reason %q, want DISRUPTION", got)
 	}
 	_, latest, err := w.promisedWindow(o)
@@ -219,11 +219,11 @@ func (w *world) endStrike() error {
 
 func (w *world) riskCleared(label string) error {
 	o := w.retail.orders[label]
-	events, err := exactEvents(deliveryPromiseTopic, "PromiseRiskCleared", 1, withData("promiseId", o.promise))
+	event, err := promiseEvent("PromiseRiskCleared", o.promise)
 	if err != nil {
 		return err
 	}
-	if got := text(events[0].Data, "clearedReason"); got != "DISRUPTION" {
+	if got := text(event.Data, "clearedReason"); got != "DISRUPTION" {
 		return fmt.Errorf("PromiseRiskCleared clearedReason %q, want DISRUPTION", got)
 	}
 	if err := w.promiseNotRevised(label); err != nil {

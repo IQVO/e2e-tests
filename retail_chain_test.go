@@ -32,8 +32,13 @@ const (
 	customerOrderingTopic = "retailnetwork.customer-ordering.events"
 	deliveryPromiseTopic  = "retailnetwork.delivery-promise.events"
 
-	// retailWait bounds a wait on a fact that crosses several services.
-	retailWait = 90 * time.Second
+	// retailWait bounds a wait on a fact that crosses several services. It is
+	// long because delivery-promise's outbox relay publishes about one event a
+	// second, and every quote adds events to that queue.
+	retailWait = 4 * time.Minute
+	// quoteEvery spaces the quote requests of a polling wait, for the same
+	// reason.
+	quoteEvery = 3 * time.Second
 
 	// The fulfilment centre's one daily cutoff is set cutoffLead ahead of the
 	// scenario. order-sourcing releases at cutoff - handling - 30 min
@@ -57,6 +62,7 @@ type retailState struct {
 
 	noted      map[string]time.Time // station -> soonest quoted window end noted
 	disruption string
+	lastQuote  time.Time
 }
 
 type retailOrder struct {
@@ -298,6 +304,8 @@ type retailOffer struct {
 // promises delivery soonest.
 func (w *world) earliestOffer(station string) (retailOffer, error) {
 	var best retailOffer
+	time.Sleep(time.Until(w.retail.lastQuote.Add(quoteEvery)))
+	w.retail.lastQuote = time.Now()
 	out, err := w.expect(http.MethodPost, deliveryPromiseURL+"/delivery-quotes", map[string]any{
 		"destinationPostalPrefix": w.net.prefix[station],
 		"lines":                   []map[string]any{{"catalogItemId": w.retail.item, "quantity": 1}},
@@ -430,6 +438,26 @@ func (w *world) accept(o *retailOrder) error {
 		"vendorId": w.retail.vendor, "poNumber": o.po, "decision": "ACCEPT", "lines": []map[string]any{{"lineNo": 1, "quantity": 1}},
 	}, 202)
 	return err
+}
+
+// promiseEvent waits for the one delivery-promise event of this name about a
+// promise, giving the relay's backlog time to drain.
+func promiseEvent(name, promiseID string) (netEvent, error) {
+	match := withData("promiseId", promiseID)
+	if err := eventuallyWithin(retailWait, func() error {
+		found, err := eventsOf(deliveryPromiseTopic, name, match)
+		if err == nil && len(found) == 0 {
+			err = fmt.Errorf("no %s for promise %s yet", name, promiseID)
+		}
+		return err
+	}); err != nil {
+		return netEvent{}, err
+	}
+	events, err := exactEvents(deliveryPromiseTopic, name, 1, match)
+	if err != nil {
+		return netEvent{}, err
+	}
+	return events[0], nil
 }
 
 func (w *world) orderGroup(o *retailOrder) (map[string]any, error) {
