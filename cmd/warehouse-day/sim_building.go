@@ -21,7 +21,7 @@ func fail(format string, args ...any) error { return setupError{fmt.Sprintf(form
 
 func (s *sim) healthCheck(ctx context.Context) error {
 	var down []string
-	for _, svc := range allServices {
+	for _, svc := range s.services() {
 		r := s.api.Call(ctx, svc, http.MethodGet, "/healthz", "/healthz", nil)
 		if r.Status != http.StatusOK {
 			down = append(down, fmt.Sprintf("%s(%d)", svc, r.Status))
@@ -30,7 +30,7 @@ func (s *sim) healthCheck(ctx context.Context) error {
 	if len(down) > 0 {
 		return fail("services not healthy: %s", strings.Join(down, ", "))
 	}
-	logf("control-tower", "all %d bounded contexts healthy", len(allServices))
+	logf("control-tower", "all %d bounded contexts healthy", len(s.services()))
 	return nil
 }
 

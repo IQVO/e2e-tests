@@ -46,6 +46,15 @@ var tappedTopics = []string{
 	"warehouse.process-path-management.analytics",
 }
 
+// tappedTopicsFor adds the scheduling topic when the scheduler's step runs: a day that never calls
+// workforce-scheduling does not subscribe to a topic that may not exist on its broker.
+func tappedTopicsFor(cfg config) []string {
+	if !cfg.schedule {
+		return tappedTopics
+	}
+	return append(append([]string{}, tappedTopics...), schedulingEventsTopic)
+}
+
 // ---------------------------------------------------------------------
 // the day
 // ---------------------------------------------------------------------
@@ -100,7 +109,7 @@ func (s *sim) openTap(ctx context.Context) {
 	if len(s.cfg.brokers) == 0 {
 		return
 	}
-	tap, err := startTap(ctx, s.cfg.brokers, s.cfg.runID)
+	tap, err := startTap(ctx, s.cfg.brokers, s.cfg.runID, tappedTopicsFor(s.cfg))
 	if err != nil {
 		s.finding("Kafka event tap unavailable (%v) — event audit skipped", err)
 		return
@@ -131,7 +140,12 @@ func (s *sim) openTheBuilding(ctx context.Context) bool {
 	if s.tap != nil {
 		s.tap.Track(s.cfg.runID)
 	}
-	for _, step := range []func(context.Context) error{s.publishCPTSchedule, s.planTheDay} {
+	steps := []func(context.Context) error{s.publishCPTSchedule, s.planTheDay}
+	if s.cfg.schedule {
+		// The scheduler speaks first: the shift it mints is the key the planner's labour plan carries.
+		steps = []func(context.Context) error{s.publishCPTSchedule, s.scheduleTheDay, s.planTheDay}
+	}
+	for _, step := range steps {
 		if err := step(ctx); err != nil {
 			return s.abortRun("during planning", err)
 		}
@@ -596,12 +610,18 @@ func (s *sim) missingEvents() (missing []string, required int) {
 			missing = append(missing, ty)
 		}
 	}
-	for _, e := range plannerEvents {
+	required = len(types)
+	events := plannerEvents
+	if s.cfg.schedule {
+		events = append(append(events[:0:0], events...), schedulerEvents...)
+	}
+	for _, e := range events {
+		required++
 		if s.tap.TotalOn(e.typ, e.topics...) == 0 {
 			missing = append(missing, e.typ+" on "+strings.Join(e.topics, "|"))
 		}
 	}
-	return missing, len(types) + len(plannerEvents)
+	return missing, required
 }
 
 func (s *sim) auditLabor(ctx context.Context) (bool, string) {
