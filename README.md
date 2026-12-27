@@ -97,6 +97,15 @@ returns/exceptions three):
   `[now - lookback, now)`; the scenarios publish the same
   `SiteSkuDemandChanged` it would, as the transfer feature does.
 
+- **`features/sort_centre.feature`** (`@sort-centre @network`, one scenario) and
+  **`features/route_offers.feature`** (`@route-offers @network`, two) — the
+  network tier: node-topology builds a sortation center and delivery stations,
+  shipping-and-tracking labels the packages, linehaul-transportation refuses a
+  misrouted scan, loads a cage with one scan and delivers the flat package list,
+  and last-mile-delivery offers a route to partners until one accepts (the
+  first offer expires by the service's own sweep, about 90 s) or none is left.
+  Services: `:8117`-`:8120`, Postgres `:5461`-`:5464`. The one stub is
+  customer-ordering's ship-to route, served by the godog process on `:8121`.
 - **`features/yard_journey.feature`** (`@yard-journey`, three scenarios) — one
   trailer's visit across facility-layout, inbound-receiving, dock-scheduling and
   yard-management (plus outbound-shipping), which never call one another and

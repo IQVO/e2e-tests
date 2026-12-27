@@ -167,6 +167,8 @@ type world struct {
 	// eqj is the equipment-journey correlation (replenishment requests, the tasks and sessions minted for
 	// them, by label). See equipment_journey_test.go.
 	eqj *equipmentJourneyState
+	// net is the network-tier scenario's state (network_test.go).
+	net *netState
 
 	// pathListing is every item of the last process-paths listing (all pages), see listPaths.
 	pathListing []map[string]any
@@ -1906,6 +1908,8 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	registerPhase5BSteps(sc, w)
 	registerPhase5CasePickSteps(sc, w)
 	registerPhase5OrderSiteSteps(sc, w)
+	registerSortCentreSteps(sc, w)
+	registerRouteOfferSteps(sc, w)
 	sc.Before(func(ctx context.Context, s *godog.Scenario) (context.Context, error) {
 		w = newWorld()
 		return ctx, nil

@@ -112,6 +112,19 @@ var topics = []string{
 	// integration topic (no analytics stream); fulfillment-execution's equipment-copy consumer subscribes to
 	// it, and a group on a topic that does not exist yet is never assigned a partition.
 	"warehouse.equipment-management.events",
+	// The network tier (features/sort_centre.feature, route_offers.feature):
+	// what node-topology, linehaul-transportation, shipping-and-tracking and
+	// last-mile-delivery publish, and the topics they only consume.
+	"retailnetwork.node-topology.events",
+	"retailnetwork.linehaul-transportation.events",
+	"retailnetwork.linehaul-transportation.analytics",
+	"retailnetwork.shipping-and-tracking.events",
+	"retailnetwork.last-mile-delivery.events",
+	"retailnetwork.last-mile-delivery.analytics",
+	"retailnetwork.order-sourcing.events",
+	"retailnetwork.vendor-connectivity.events",
+	"retailnetwork.offer-availability.events",
+	"retailnetwork.customer-ordering.events",
 }
 
 const leaderWait = 30 * time.Second

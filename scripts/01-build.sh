@@ -11,7 +11,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/lib.sh"
 
-log "building 21 service binaries into ${BIN_DIR}"
+log "building 25 service binaries into ${BIN_DIR}"
 
 build_one() {
   local name="$1" repo="$2" cmd_pkg="$3"
@@ -86,6 +86,13 @@ build_one outbound-shipping "${OUTBOUND_SHIPPING_REPO}" api
 # embedded; no consumer). Its cmd/mcp (read-only) is not run by this harness.
 build_one equipment-management "${EQUIPMENT_REPO}" api
 
+# The network tier: cmd/api of each (REST, consumers and in-process outbox
+# relay; migrations embedded). Their mcp/a2a/projector/reports are not run.
+build_one node-topology     "${NODE_TOPOLOGY_REPO}"     api
+build_one linehaul          "${LINEHAUL_REPO}"          api
+build_one shipping-tracking "${SHIPPING_TRACKING_REPO}" api
+build_one last-mile         "${LAST_MILE_REPO}"         api
+
 log "building 7 MCP server binaries into ${BIN_DIR} (cmd/mcp — the agentic see-layer)"
 build_one facility-mcp     "${FACILITY_REPO}"     mcp
 build_one inventory-mcp    "${INVENTORY_REPO}"    mcp
@@ -98,5 +105,5 @@ build_one order-mcp        "${ORDER_REPO}"        mcp
 log "building warehouse-ops-agent (cmd/agent — the agentic analyze/act layer, T5)"
 build_one ops-agent "${OPS_AGENT_REPO}" agent
 
-log "all 29 binaries built"
+log "all 33 binaries built"
 ls -la "${BIN_DIR}"

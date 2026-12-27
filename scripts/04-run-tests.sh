@@ -42,6 +42,12 @@ export DOCK_SCHEDULING_BASE_URL YARD_BASE_URL OUTBOUND_SHIPPING_BASE_URL
 # declared, the lag check before a task is created: a need is derived once, at creation).
 export EQUIPMENT_BASE_URL FULFILLMENT_FACILITY_LAYOUT_CONSUMER_GROUP
 
+# sort_centre.feature and route_offers.feature: the network tier, the port the
+# suite serves customer-ordering's ship-to route on, and the consumer groups it
+# watches to know a service has read an upstream fact.
+export NETWORK_NODE_TOPOLOGY_BASE_URL LINEHAUL_BASE_URL SHIPPING_TRACKING_BASE_URL LAST_MILE_BASE_URL SHIP_TO_STUB_URL
+export LINEHAUL_NODE_TOPOLOGY_CONSUMER_GROUP LINEHAUL_SHIPPING_CONSUMER_GROUP ST_AREAS_GROUP LAST_MILE_NODE_TOPOLOGY_CONSUMER_GROUP LAST_MILE_SHIPPING_CONSUMER_GROUP
+
 # The *_DB_URL values above deliberately carry NO password in the URL
 # itself (see env.sh's own comment) -- e2e_test.go's dbOpen helper fills
 # in each DSN's password explicitly via pgx.ParseConfig +
