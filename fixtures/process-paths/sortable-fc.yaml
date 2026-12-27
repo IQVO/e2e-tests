@@ -57,3 +57,10 @@ paths:
     direct: true
     requiredCapabilities:
       - replenish
+
+  # Added for the count programme: a bin count is executed as a COUNT task.
+  - id: COUNT
+    matchPrefix: count
+    direct: true
+    requiredCapabilities:
+      - count

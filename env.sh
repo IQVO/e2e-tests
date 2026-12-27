@@ -605,6 +605,20 @@ EXCEPTIONS_ASRS_CONTROL_CONSUMER_GROUP="exception-management-asrs-control-${E2E_
 # (The DOCK_* / YARD_* group variables themselves are defined once, in the
 # "yard journey" block above.)
 
+# ---- count programme (features/count_programme.feature, EP-15) -------------
+# All four switches are off (or `unit`) by default on the services. On here:
+# inventory-storage takes exactly the missing eaches on a shortfall (ADR 0062;
+# a count policy with a trigger is refused while the mode is `unit`) and books a
+# floor count (ADR 0066); fulfillment-execution turns COUNT releases into COUNT
+# tasks (ADR 0081); wes-work-planning consumes CountTaskRaised (ADR 0063). No
+# site has a count policy unless a scenario declares one, so nothing automatic
+# happens in the other journeys.
+INVENTORY_COUNT_SHORTFALL_MODE="${INVENTORY_COUNT_SHORTFALL_MODE:-exact}"
+INVENTORY_COUNT_BOOKING_MODE="${INVENTORY_COUNT_BOOKING_MODE:-on}"
+FULFILLMENT_COUNT_TASKS_MODE="${FULFILLMENT_COUNT_TASKS_MODE:-on}"
+WES_COUNT_MODE="${WES_COUNT_MODE:-kafka}"
+WES_COUNT_CONSUMER_GROUP="wes-work-planning-count-${E2E_CONSUMER_GROUP_SUFFIX}"
+
 # ---- network tier consumer groups and databases --------------------
 NODE_TOPOLOGY_DB_URL="postgres://node_topology@localhost:5461/node_topology?sslmode=disable"
 LINEHAUL_DB_URL="postgres://linehaul@localhost:5462/linehaul?sslmode=disable"
