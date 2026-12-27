@@ -79,6 +79,26 @@ func load() error {
 }'''))
         self.assertEqual([n for n, _ in got], [["MANIFEST_CONSUMER_GROUP", "ORDER_LINES_CONSUMER_GROUP", "PRODUCT_CLASSIFICATION_CONSUMER_GROUP"]])
 
+    def test_range_variable_shadows_a_local_assignment_in_another_file(self):
+        # mcp/tracing.go assigns `name = "unknown"` inside a function; the loop variable `name` is not that.
+        got = sorted_declarations(("cmd/api/config.go", '''var consumerGroupEnvs = []string{"A_CONSUMER_GROUP", "B_CONSUMER_GROUP"}
+
+func load() error {
+\tfor _, name := range consumerGroupEnvs {
+\t\tif os.Getenv(name) == "" {
+\t\t\treturn fmt.Errorf("%s is required: the consumers run on the shared broker", name)
+\t\t}
+\t}
+\treturn nil
+}'''), ("internal/adapters/inbound/mcp/tracing.go", '''func label(n string) string {
+\tname := n
+\tif name == "" {
+\t\tname = "unknown"
+\t}
+\treturn name
+}'''))
+        self.assertEqual([n for n, _ in got], [["A_CONSUMER_GROUP", "B_CONSUMER_GROUP"]])
+
     def test_range_over_a_slice_of_consts(self):
         got = sorted_declarations(("cmd/api/runtime.go", '''const (
 	envLaborGroup   = "LABOR_CAPACITY_CONSUMER_GROUP"
