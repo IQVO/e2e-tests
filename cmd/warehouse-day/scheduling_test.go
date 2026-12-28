@@ -69,16 +69,6 @@ func (w *schedWorld) lastIndex(prefix string) int {
 	return last
 }
 
-func keyedPlan(w *schedWorld) answer {
-	// the planner answers whatever id the sim named: the fake echoes the first minted id
-	w.ws.mu.Lock()
-	defer w.ws.mu.Unlock()
-	for id := range w.ws.shifts {
-		return scheduledPlan(http.StatusCreated, 1, id, "caller")
-	}
-	return labourPlan(http.StatusCreated, 1, "forecast")
-}
-
 // TestLegacyDayNeverCallsWorkforceScheduling: without -schedule the day is the day it always was, and
 // workforce-scheduling is not even in the health sweep.
 func TestLegacyDayNeverCallsWorkforceScheduling(t *testing.T) {

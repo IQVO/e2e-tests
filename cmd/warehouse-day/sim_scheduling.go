@@ -269,7 +269,7 @@ func (s *sim) rosterTheFloor(ctx context.Context, shift schedulerShift) error {
 		if err != nil {
 			return err
 		}
-		if !r.OK() && !(r.Status == http.StatusConflict && problemSlug(r.Body) == "already-assigned") {
+		if !r.OK() && (r.Status != http.StatusConflict || problemSlug(r.Body) != "already-assigned") {
 			return refusal("assign "+a.id+" to "+a.path, r)
 		}
 	}
@@ -280,7 +280,7 @@ func (s *sim) rosterTheFloor(ctx context.Context, shift schedulerShift) error {
 	if err != nil {
 		return err
 	}
-	if !r.OK() && !(r.Status == http.StatusConflict && problemSlug(r.Body) == "schedule-already-published") {
+	if !r.OK() && (r.Status != http.StatusConflict || problemSlug(r.Body) != "schedule-already-published") {
 		return refusal("publish the roster", r)
 	}
 	logf("scheduler", "roster of %s published: %d associates on %s", shift.Date, len(s.associates), shiftCode(s.cfg.runID))
@@ -312,7 +312,7 @@ func (s *sim) ensureSchedule(ctx context.Context, site, date, base string) (sche
 	if err != nil {
 		return v, err
 	}
-	if !r.OK() && !(r.Status == http.StatusConflict && problemSlug(r.Body) == "schedule-exists") {
+	if !r.OK() && (r.Status != http.StatusConflict || problemSlug(r.Body) != "schedule-exists") {
 		return v, refusal("open the schedule of "+date, r)
 	}
 	if v, r, err = read(); err != nil || !r.OK() {
@@ -354,7 +354,7 @@ func (s *sim) ensureWorker(ctx context.Context, a *associate, date string) error
 		if err != nil {
 			return err
 		}
-		if !r.OK() && !(r.Status == http.StatusConflict && problemSlug(r.Body) == "profile-exists") {
+		if !r.OK() && (r.Status != http.StatusConflict || problemSlug(r.Body) != "profile-exists") {
 			return refusal("register "+a.id, r)
 		}
 	default:
@@ -369,7 +369,7 @@ func (s *sim) ensureWorker(ctx context.Context, a *associate, date string) error
 		if err != nil {
 			return err
 		}
-		if !r.OK() && !(r.Status == http.StatusConflict && problemSlug(r.Body) == "no-change") {
+		if !r.OK() && (r.Status != http.StatusConflict || problemSlug(r.Body) != "no-change") {
 			return refusal("grant "+path+" to "+a.id, r)
 		}
 	}
