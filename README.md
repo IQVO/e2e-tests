@@ -333,6 +333,14 @@ returns/exceptions three):
   auto-resolves the case with the full derived rule id
   `...TaskCPTMissed->...OrderRepromised`, and a second repromise leaves
   exactly one `ExceptionAutoResolved` on the topic.
+- **`features/count_programme.feature`** (`@count`, EP-15) — a picker reports a
+  short pick (WES frees the slot as `Shorted`), an observation that differs
+  raises a count task, WES releases it on the `COUNT` path, the floor counts it
+  blind on a fulfillment-execution `COUNT` task, and inventory-storage books it:
+  exactly the one missing each is unlocated. The short pick itself raises no
+  count task (inventory-storage does not consume `PickShortReported`). The
+  switches are in `env.sh`; needs process-path-management, inventory-storage,
+  wes-work-planning, fulfillment-execution and order-management.
 - **`features/soak_backlog_ramp.feature`** (`@soak`, excluded from the
   default run) — ramps injected backlog into both the PICK and PACK
   process paths over a sustained, configurable duration while a pool of
@@ -363,6 +371,7 @@ GODOG_TAGS=@inbound-journey bash scripts/04-run-tests.sh  # just the inbound jou
 GODOG_TAGS=@yard-journey bash scripts/04-run-tests.sh  # just the yard journey (facility, inbound, dock-scheduling, yard, outbound-shipping)
 GODOG_TAGS=@scheduling-journey bash scripts/04-run-tests.sh  # just the scheduling journey (process-path, workforce-management, warehouse-planning, workforce-scheduling)
 GODOG_TAGS=@equipment-journey bash scripts/04-run-tests.sh  # just the equipment journey (process-path, facility, product-master, inventory, wes, equipment-management, fulfillment-execution)
+GODOG_TAGS=@count bash scripts/04-run-tests.sh  # just the count programme (process-path, inventory, wes, fulfillment-execution, order-management)
 bash scripts/06-run-soak.sh      # OPTIONAL: the long-running @soak backlog-ramp run (see below)
 bash scripts/05-down-services.sh # stops only what this harness started
 ```

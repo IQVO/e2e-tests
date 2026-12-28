@@ -178,6 +178,9 @@ type world struct {
 	// (retail_chain_test.go).
 	retail *retailState
 
+	// count is the count programme scenario's correlation (count_programme_test.go).
+	count countState
+
 	// pathListing is every item of the last process-paths listing (all pages), see listPaths.
 	pathListing []map[string]any
 }
@@ -1922,6 +1925,7 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	registerNetwmsSteps(sc, w)
 	registerDeliveryChangeSteps(sc, w)
 	registerDisruptionSteps(sc, w)
+	registerCountSteps(sc, w)
 	sc.Before(func(ctx context.Context, s *godog.Scenario) (context.Context, error) {
 		w = newWorld()
 		return ctx, nil
