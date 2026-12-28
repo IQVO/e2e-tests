@@ -32,4 +32,7 @@ seed_path DISPATCH dispatch dispatch 120s
 # The pick-face replenishment move (a REPLENISH task type, wes-work-planning's REPLENISH path). The equipment
 # journey releases one from a ReplenishmentRequested fact and the task's path family must be declared first.
 seed_path REPLENISH replenish replenish 120s
+# A bin count is a COUNT task on the COUNT path (EP-15): wes-work-planning dead-letters CountTaskRaised and
+# fulfillment-execution cannot take the release unless the path is declared.
+seed_path COUNT count count 120s
 ok "process-path catalogue seeded through REST"
