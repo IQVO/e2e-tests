@@ -457,6 +457,14 @@ components:
       a2a: a2a
     nativeScenarios: []
     clusterChecks: []
+  partner-onboarding:
+    kinds:
+    - backend
+    - oltp
+    commands:
+      backend: api
+    nativeScenarios: []
+    clusterChecks: []
   payment-provider-simulator:
     kinds:
     - backend
