@@ -33,7 +33,7 @@ var allServices = []string{svcFacility, svcProductMaster, svcInventory, svcWES, 
 func newAPI(cfg config, stats *callStats) *api {
 	var base map[string]string
 	if cfg.gateway != "" {
-		base = simlib.GatewayBase(cfg.gateway, allServices)
+		base = simlib.GatewayBase(cfg.gateway, append(append([]string{}, allServices...), svcScheduling))
 	} else {
 		base = map[string]string{}
 		base[svcFacility] = envOr("FACILITY_BASE_URL", "http://localhost:8081")
@@ -47,6 +47,8 @@ func newAPI(cfg config, stats *callStats) *api {
 		base[svcProductMaster] = envOr("PRODUCT_MASTER_BASE_URL", "http://localhost:8090")
 		// env.sh: WAREHOUSE_PLANNING_HTTP_PORT=8100.
 		base[svcPlanning] = envOr("WAREHOUSE_PLANNING_BASE_URL", "http://localhost:8100")
+		// env.sh: WORKFORCE_SCHEDULING_HTTP_PORT=8117. Called only with -schedule.
+		base[svcScheduling] = envOr("WORKFORCE_SCHEDULING_BASE_URL", "http://localhost:8117")
 	}
 	return simlib.NewClient(base, stats)
 }

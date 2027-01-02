@@ -187,6 +187,27 @@ returns/exceptions three):
   `INBR<run>`), so it never touches the yard journey's `YJ*` sites; the two
   journeys share one set of step definitions for the yard's REST calls.
 
+- **`features/scheduling_journey.feature`** (`@scheduling-journey`, one scenario) — one
+  shift from the forecast to the floor across workforce-scheduling, warehouse-planning and
+  workforce-management, which never call one another: the scheduler declares the shift and
+  publishes a roster of one; a labour plan of three heads takes the shift's window by naming
+  its `scheduled_shift_id`; the coverage shows a gap of two (`CoverageGapDetected`); the
+  planner reads the schedule proposal (a GET) and applies it (gap one); a flex offer (VET)
+  is refused to an unqualified associate and accepted by a qualified one (gap zero,
+  `FlexOfferClosed` FILLED); two rostered associates start their shift in
+  workforce-management and read `on_time`, the third is judged `no_show` once
+  (`ScheduleAdherenceMissed`). The journey only READS Kafka, from the end offsets taken
+  before its first write, and judges every message on type, source, data schema, subject,
+  the Kafka key (which must be the subject) and `data.version`
+  (`internal/schedjourney`, proven against the producers' own examples recorded in
+  `internal/schedjourney/testdata/producer-examples.json`; `make journey-examples` keeps the
+  recording equal to their develop). `make scheduling-journey-dry-run` binds the feature's
+  steps offline. The harness builds workforce-scheduling from source (`WORKFORCE_SCHEDULING_REPO`,
+  port 8117) and sets its no-show tolerance to a minute (`env.sh`); it is not released or
+  registered in warehouse-infra yet, so the journey is local only (docs/adr/0002-scheduling-journey.md).
+  `bash scripts/04-run-tests.sh` runs it with the rest; the `warehouse-day` simulator joins
+  it with `-schedule` / `DAY_SCHEDULE=1`.
+
 - **`features/equipment_journey.feature`** (`@equipment-journey`, one scenario) — a
   pallet replenishment on level 6 waits for a reach truck and a cart pick does not,
   across facility-layout, wes-work-planning, equipment-management and
@@ -348,6 +369,7 @@ GODOG_TAGS=@slotting bash scripts/04-run-tests.sh  # just the slotting-optimizat
 GODOG_TAGS=@returns-exceptions bash scripts/04-run-tests.sh  # just the returns/exceptions scenarios
 GODOG_TAGS=@inbound-journey bash scripts/04-run-tests.sh  # just the inbound journey (facility, inbound, dock-scheduling, yard, inventory-storage)
 GODOG_TAGS=@yard-journey bash scripts/04-run-tests.sh  # just the yard journey (facility, inbound, dock-scheduling, yard, outbound-shipping)
+GODOG_TAGS=@scheduling-journey bash scripts/04-run-tests.sh  # just the scheduling journey (process-path, workforce-management, warehouse-planning, workforce-scheduling)
 GODOG_TAGS=@equipment-journey bash scripts/04-run-tests.sh  # just the equipment journey (process-path, facility, product-master, inventory, wes, equipment-management, fulfillment-execution)
 GODOG_TAGS=@count bash scripts/04-run-tests.sh  # just the count programme (process-path, inventory, wes, fulfillment-execution, order-management)
 bash scripts/06-run-soak.sh      # OPTIONAL: the long-running @soak backlog-ramp run (see below)
@@ -455,9 +477,10 @@ poll), and a shift it refuses for good (`409 scheduled-shift-cancelled`, `422
 scheduled-shift-site-mismatch`, `422 scheduled-shift-window-unrepresentable`, or
 unknown past the wait) is a finding and the plan is committed without the key.
 workforce-management's shift plan and proposal do not take the key and never
-carry it. Without the flag nothing is sent that was not sent before. Nothing
-here calls workforce-scheduling (the id is the scenario's, not read from a live
-service).
+carry it. Without the flag nothing is sent that was not sent before. Without `-schedule`
+nothing here calls workforce-scheduling (the id is the scenario's); with
+`-schedule` / `DAY_SCHEDULE=1` the day declares its shift and roster there first and
+carries the id it was minted (the two are mutually exclusive).
 
 **Its own site, isolated from the storefront.** The simulated building is a
 site of its own (`-site` / `DAY_SITE`, default `SIM1`). Every order carries it

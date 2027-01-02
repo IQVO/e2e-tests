@@ -29,6 +29,6 @@ func listAll[T any](ctx context.Context, a *api, svc, route, path string) ([]T, 
 	return simlib.ListAll[T](ctx, a, svc, route, path)
 }
 
-func startTap(ctx context.Context, brokers []string, runID string) (*eventTap, error) {
-	return simlib.StartTap(ctx, brokers, runID, tappedTopics, logf)
+func startTap(ctx context.Context, brokers []string, runID string, topics []string) (*eventTap, error) {
+	return simlib.StartTap(ctx, brokers, runID, topics, logf)
 }
