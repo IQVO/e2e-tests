@@ -84,6 +84,9 @@ type config struct {
 	// scenario plans against, next to the legacy shift id (scheduled_shift.go).
 	// Empty (the default) is the legacy day: no service is offered the key.
 	scheduledShiftID string
+	// schedule runs the scheduler's step before the planner's morning (sim_scheduling.go): the day's shift and
+	// roster are declared in workforce-scheduling and the minted shift id is the one the labour plan carries.
+	schedule bool
 }
 
 func envOr(k, def string) string {
@@ -137,6 +140,7 @@ func loadConfig() config {
 	flag.StringVar(&c.buildingID, "building", envOr("DAY_BUILDING", "SIM1"), "workforce-management building id")
 	flag.StringVar(&c.reportDir, "report-dir", envOr("DAY_REPORT_DIR", "run"), "where the JSON audit report is written")
 	flag.StringVar(&c.scheduledShiftID, "scheduled-shift-id", envOr("DAY_SCHEDULED_SHIFT_ID", ""), "OPTIONAL workforce-scheduling scheduled_shift_id the labour plan names next to the legacy shift id (warehouse-planning ADR 0029); empty = the legacy day, no key sent")
+	flag.BoolVar(&c.schedule, "schedule", envOr("DAY_SCHEDULE", "") == "1" || envOr("DAY_SCHEDULE", "") == "true", "the scheduler's step before the planner's morning: declare the day's shift and roster in workforce-scheduling (needs it routed) and carry the shift id it mints on the labour plan; off = the legacy day")
 	flag.Int64Var(&c.seed, "seed", int64(envInt("DAY_SEED", 0)), "random seed (0 = time based)")
 	flag.Parse()
 	if *brokers != "" {
@@ -247,6 +251,10 @@ func main() {
 		fmt.Fprintln(os.Stderr, "warehouse-day: WARNING:", w)
 	}
 	if err != nil {
+		fmt.Fprintln(os.Stderr, "warehouse-day: refusing to run:", err)
+		os.Exit(2)
+	}
+	if err := validateScheduleFlags(cfg); err != nil {
 		fmt.Fprintln(os.Stderr, "warehouse-day: refusing to run:", err)
 		os.Exit(2)
 	}

@@ -130,6 +130,12 @@ OUTBOUND_SHIPPING_REPO="${REPOS_ROOT}/outbound-shipping"
 # fulfillment-execution reads that topic (and facility-layout's) into local copies, see the
 # FULFILLMENT_* equipment variables below.
 EQUIPMENT_REPO="${REPOS_ROOT}/equipment-management"
+# workforce-scheduling (generic-subdomain scheduler of the workforce: the shift calendar, the associate work
+# profile, the roster of a site, the coverage of the labour plan, the flex offers, the schedule adherence; its
+# ADR 0001). cmd/api serves REST, the two consumers (warehouse-planning's LabourPlanCommitted, workforce-
+# management's AssociateShiftStarted/Ended) and relays its outbox inline to warehouse.workforce-scheduling.events.
+# Its cmd/mcp, scheduling-projector and scheduling-reports are not run by this harness.
+WORKFORCE_SCHEDULING_REPO="${REPOS_ROOT}/workforce-scheduling"
 
 BIN_DIR="${WORKSPACE_ROOT}/bin"
 LOG_DIR="${WORKSPACE_ROOT}/logs"
@@ -182,6 +188,8 @@ YARD_RELAY_HEALTH_PORT=8114
 OUTBOUND_SHIPPING_HTTP_PORT=8115
 # equipment-management -- the next free slot after outbound-shipping's :8115.
 EQUIPMENT_HTTP_PORT=8116
+# workforce-scheduling -- the next free slot after equipment-management's :8116.
+WORKFORCE_SCHEDULING_HTTP_PORT=8117
 
 FACILITY_BASE_URL="http://localhost:${FACILITY_HTTP_PORT}"
 INVENTORY_BASE_URL="http://localhost:${INVENTORY_HTTP_PORT}"
@@ -195,6 +203,7 @@ NETWORK_BASE_URL="http://localhost:${NETWORK_HTTP_PORT}"
 PRODUCT_MASTER_BASE_URL="http://localhost:${PRODUCT_MASTER_HTTP_PORT}"
 NIP_BASE_URL="http://localhost:${NIP_HTTP_PORT}"
 WAREHOUSE_PLANNING_BASE_URL="http://localhost:${WAREHOUSE_PLANNING_HTTP_PORT}"
+WORKFORCE_SCHEDULING_BASE_URL="http://localhost:${WORKFORCE_SCHEDULING_HTTP_PORT}"
 INBOUND_BASE_URL="http://localhost:${INBOUND_HTTP_PORT}"
 SLOTTING_BASE_URL="http://localhost:${SLOTTING_HTTP_PORT}"
 RETURNS_BASE_URL="http://localhost:${RETURNS_HTTP_PORT}"
@@ -386,6 +395,10 @@ OUTBOUND_SHIPPING_DB_URL="postgres://outbound_shipping@localhost:5459/outbound_s
 # equipment-management -- next free slot after outbound-shipping's :5459. It ships no docker-compose of its
 # own; user/db "equipment_management" follow the fleet's <context> naming. Migrations are embedded.
 EQUIPMENT_DB_URL="postgres://equipment_management@localhost:5460/equipment_management?sslmode=disable"
+# workforce-scheduling -- next free slot after the retail chain's :5475. It ships no docker-compose of its own;
+# user/db "workforce_scheduling" follow the fleet's <context> naming. Migrations are embedded (btree_gist is
+# created by the migration: the compose user owns the database).
+WORKFORCE_SCHEDULING_DB_URL="postgres://workforce_scheduling@localhost:5476/workforce_scheduling?sslmode=disable"
 
 # ---- Kafka: single broker platform-wide, owned by the warehouse-infra
 #      k3s cluster and exposed to the host at localhost:9092 via a
@@ -694,6 +707,19 @@ NIP_TRANSFER_DISPATCH_PATH_ID="dispatch-transfer"
 # row published by an earlier run would otherwise poison the next. A wide
 # budget keeps the suite re-runnable; production uses the 10m default.
 NIP_PLANNING_MAX_STALENESS="${NIP_PLANNING_MAX_STALENESS:-720h}"
+
+# ---- workforce-scheduling (features/scheduling_journey.feature) -----------------------------------------
+# Its two consumers are off unless their group is set (before-first-release rows 22 and 32): the labour plan
+# copy feeds the coverage, the attendance copy feeds the adherence AND is the switch of the no-show judgement
+# (a service with no group judges no absence). Per-run groups, like every other.
+WORKFORCE_SCHEDULING_LABOUR_PLAN_CONSUMER_GROUP="workforce-scheduling-labour-plan-${E2E_CONSUMER_GROUP_SUFFIX}"
+WORKFORCE_SCHEDULING_ATTENDANCE_CONSUMER_GROUP="workforce-scheduling-attendance-${E2E_CONSUMER_GROUP_SUFFIX}"
+# The adherence tolerances (ADR 0016 decision 12) are time: the production defaults (10m grace, 60m to a no
+# show) would make the journey wait an hour for its second associate to be declared absent. Minutes, not hours;
+# the no-show limit may equal the grace but not undercut it. The sweeper runs every 2s (bounds 1s to 24h).
+WORKFORCE_SCHEDULING_ATTENDANCE_LATE_GRACE="${WORKFORCE_SCHEDULING_ATTENDANCE_LATE_GRACE:-1m}"
+WORKFORCE_SCHEDULING_ATTENDANCE_NO_SHOW_AFTER="${WORKFORCE_SCHEDULING_ATTENDANCE_NO_SHOW_AFTER:-1m}"
+WORKFORCE_SCHEDULING_ATTENDANCE_SWEEP_INTERVAL="${WORKFORCE_SCHEDULING_ATTENDANCE_SWEEP_INTERVAL:-2s}"
 
 # ---- shift projection (features/shift_projection.feature) ----------------
 # Off by default in every service (wes ADR 0060, workforce ADR 0049,

@@ -1,4 +1,4 @@
-# Twenty-four dedicated Postgres databases. Kafka is ephemeral and managed outside Compose.
+# Thirty dedicated Postgres databases. Kafka is ephemeral and managed outside Compose.
 name: warehouse-e2e
 
 services:
@@ -578,6 +578,27 @@ services:
       timeout: 3s
       retries: 20
 
+  # workforce-scheduling (shift calendar, roster, coverage, flex offers, adherence). Own user/db name
+  # "workforce_scheduling" on host port 5476. Migrations are embedded in its binary; one of them creates the
+  # btree_gist extension, which the database owner (this user) may do.
+  postgres-workforce-scheduling:
+    image: postgres:16
+    container_name: e2e-postgres-workforce-scheduling
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: workforce_scheduling
+      POSTGRES_PASSWORD: workforce_scheduling
+      POSTGRES_DB: workforce_scheduling
+    ports:
+      - "5476:5432"
+    volumes:
+      - e2e_workforce_scheduling_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U workforce_scheduling -d workforce_scheduling"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
 volumes:
   e2e_facility_pg_data:
   e2e_inventory_pg_data:
@@ -608,3 +629,4 @@ volumes:
   e2e_delivery_promise_pg_data:
   e2e_order_sourcing_pg_data:
   e2e_customer_ordering_pg_data:
+  e2e_workforce_scheduling_pg_data:

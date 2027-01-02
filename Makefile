@@ -17,7 +17,7 @@
 GO ?= go
 FUZZTIME ?= 10s
 
-.PHONY: help fmt fmt-check vet test-compile scripts-sanity compose-config check check-all up run soak warehouse-day seed-products seed-inventory seed-tests provision-storefront provision-storefront-dry-run provision-storefront-verify retail-day retail-day-preflight week week-dry-run required-env-test required-env coverage-manifest-test coverage-manifest down prop fuzz-smoke mutation mutation-full mutation-run
+.PHONY: help fmt fmt-check vet test-compile scripts-sanity compose-config check check-all up run soak warehouse-day seed-products seed-inventory seed-tests provision-storefront provision-storefront-dry-run provision-storefront-verify retail-day retail-day-preflight week week-dry-run required-env-test required-env coverage-manifest-test coverage-manifest journey-examples-test journey-examples scheduling-journey-dry-run down prop fuzz-smoke mutation mutation-full mutation-run
 
 help:
 	@echo "e2e-tests — local quality gate (targets mirror .github/workflows/ci.yml)"
@@ -30,7 +30,7 @@ help:
 	@echo "  scripts-sanity  bash -n every scripts/*.sh (shell syntax check)"
 	@echo "  compose-config  docker compose -f docker-compose.yml config"
 	@echo ""
-	@echo "  check           FAST bundle: fmt-check vet test-compile scripts-sanity compose-config required-env-test coverage-manifest-test"
+	@echo "  check           FAST bundle: fmt-check vet test-compile scripts-sanity compose-config required-env-test coverage-manifest-test journey-examples-test scheduling-journey-dry-run"
 	@echo "  prop            property tests (rapid) at 1000 checks per property"
 	@echo "  fuzz-smoke      every Fuzz* target for $(FUZZTIME) each (CI prop-fuzz job; not in check)"
 	@echo "  check-all       alias for check — this repo has no local unit-test layer beyond compile-check"
@@ -64,6 +64,13 @@ help:
 	@echo "  week-dry-run                  prints the simulated week's plan (cmd/week); touches nothing"
 	@echo "  week                          WRITES: 7 days of warehouse-day + retail-day at weekday volumes; WEEK_ARGS=\"-days 3 -legs warehouse\" (needs the Kafka port-forward of retail-day)"
 	@echo "  retail-day                    WRITES: the three-tier day (shoppers -> floor -> dock -> network -> doorstep), judged; RETAIL_DAY_ARGS=\"-start-now\" (needs a Kafka port-forward: docs/retail-day-journey.md)"
+	@echo ""
+	@echo "  Scheduling journey (features/scheduling_journey.feature, docs/adr/0002-scheduling-journey.md):"
+	@echo "  journey-examples-test        unit-test the producer-example gate offline (synthetic specs, a throwaway git repo)"
+	@echo "  journey-examples             fail when a producer's origin/develop differs from the examples the journey's assertions are proven against"
+	@echo "                               (siblings under REPOS_ROOT; --write re-records: python3 scripts/check-journey-examples.py --write)"
+	@echo "  scheduling-journey-dry-run   bind every step of the feature to a definition, offline (E2E_UNIT_ONLY=1): no service, no broker"
+	@echo ""
 	@echo "  down            scripts/05-down-services.sh — stops only what 'make up' started"
 
 fmt:
@@ -98,7 +105,7 @@ compose-config:
 # required-env-test and coverage-manifest-test are offline (synthetic sources /
 # git trees); the audits against the real siblings are `make required-env` and
 # `make coverage-manifest`, and CI's seed-products-tests job.
-check: fmt-check vet test-compile scripts-sanity compose-config required-env-test coverage-manifest-test
+check: fmt-check vet test-compile scripts-sanity compose-config required-env-test coverage-manifest-test journey-examples-test scheduling-journey-dry-run
 
 # No separate deeper local gate here (no DB/broker-backed unit tests, and
 # the full godog suite needs the whole fleet up — see 'make run').
@@ -259,3 +266,18 @@ guide-lint: ## lint agent guides: skills load, references resolve, context budge
 harness-test: ## unit-test the agent hooks (pre/post/stop)
 	python3 scripts/harness/test_hook.py
 	python3 scripts/harness/test_red_issue.py
+
+# --- the scheduling journey (features/scheduling_journey.feature; docs/adr/0002-scheduling-journey.md) --------
+# Its assertions on Kafka messages are proven offline against the PRODUCERS' OWN examples, recorded in
+# internal/schedjourney/testdata/producer-examples.json. journey-examples keeps that recording equal to the
+# producers' origin/develop (a producer merge makes it stale: re-record and read the diff); the dry run binds the
+# feature's steps to definitions without a service, a broker or a database.
+.PHONY: journey-examples-test journey-examples scheduling-journey-dry-run
+journey-examples-test: ## unit-test the producer-example gate offline
+	python3 scripts/test_check_journey_examples.py
+
+journey-examples: ## fail when a producer's origin/develop differs from the recorded examples
+	python3 scripts/check-journey-examples.py --repos-root $(REPOS_ROOT)
+
+scheduling-journey-dry-run: ## bind every step of scheduling_journey.feature to a definition, offline
+	E2E_UNIT_ONLY=1 $(GO) test -run '^TestSchedulingJourney' -count=1 .

@@ -388,6 +388,31 @@ up_planning() {
   wait_for_http "${WAREHOUSE_PLANNING_BASE_URL}/healthz"
 }
 
+# workforce-scheduling: cmd/api, migrations embedded (no MIGRATIONS_PATH), outbox relayed in-process to
+# warehouse.workforce-scheduling.events. Its two consumers are off unless their group is set (README of the
+# service, ADR 0014 and 0016): LABOUR_PLAN_CONSUMER_GROUP feeds the coverage from warehouse-planning's
+# LabourPlanCommitted, ATTENDANCE_CONSUMER_GROUP feeds the adherence from workforce-management's
+# AssociateShiftStarted/Ended and is also the switch of the no-show judgement and its sweeper. The tolerances
+# are minutes here (env.sh) so the journey does not wait an hour for a no show. SHUTDOWN_DRAIN_DELAY=0 so
+# stop_service's bounded wait is not spent on the readiness drain.
+up_workforce_scheduling() {
+  log "starting workforce-scheduling on ${WORKFORCE_SCHEDULING_BASE_URL}"
+  start_service workforce-scheduling "${BIN_DIR}/workforce-scheduling" \
+    HTTP_ADDR=":${WORKFORCE_SCHEDULING_HTTP_PORT}" \
+    DATABASE_URL="${WORKFORCE_SCHEDULING_DB_URL}" \
+    PGPASSWORD="workforce_scheduling" \
+    KAFKA_BROKERS="${KAFKA_BROKERS}" \
+    LABOUR_PLAN_CONSUMER_GROUP="${WORKFORCE_SCHEDULING_LABOUR_PLAN_CONSUMER_GROUP}" \
+    ATTENDANCE_CONSUMER_GROUP="${WORKFORCE_SCHEDULING_ATTENDANCE_CONSUMER_GROUP}" \
+    ATTENDANCE_LATE_GRACE="${WORKFORCE_SCHEDULING_ATTENDANCE_LATE_GRACE}" \
+    ATTENDANCE_NO_SHOW_AFTER="${WORKFORCE_SCHEDULING_ATTENDANCE_NO_SHOW_AFTER}" \
+    ATTENDANCE_SWEEP_INTERVAL="${WORKFORCE_SCHEDULING_ATTENDANCE_SWEEP_INTERVAL}" \
+    OUTBOX_RELAY_INTERVAL="500ms" \
+    SHUTDOWN_DRAIN_DELAY=0 \
+    LOG_LEVEL=info
+  wait_for_http "${WORKFORCE_SCHEDULING_BASE_URL}/healthz"
+}
+
 # network-inventory-planning: Kafka + its own Postgres, no HTTP out. Each
 # consumer group env var is its own on-switch (no defaults) and the pack-level
 # group is mandatory once KAFKA_BROKERS is set. OUTBOX_RELAY_ENABLED turns on
